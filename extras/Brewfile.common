@@ -73,7 +73,6 @@ krew "resource-capacity"
 ##############################################################################
 
 cask "appcleaner"
-cask "craft"
 cask "ghostty"
 cask "google-chrome"
 cask "gyorgysh/keepresso/keepresso", trusted: true
