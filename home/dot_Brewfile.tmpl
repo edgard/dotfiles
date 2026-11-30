@@ -3,6 +3,9 @@
 {{- end -}}
 # Managed by chezmoi for the {{ .profile }} profile.
 tap "gyorgysh/keepresso"
+{{- if eq .profile "work" }}
+tap "hashicorp/tap"
+{{- end }}
 
 # Command-line tools
 brew "atuin"
@@ -23,10 +26,15 @@ brew "zoxide"
 brew "mas"
 brew "restic"
 {{- end }}
+{{- if eq .profile "work" }}
+brew "gnupg"
+brew "hashicorp/tap/vault"
+{{- end }}
 
 # Development tools
 brew "actionlint"
 brew "direnv"
+brew "gh"
 brew "go"
 brew "go-task"
 brew "node"
@@ -35,8 +43,9 @@ brew "shellcheck"
 brew "uv"
 brew "yamlfmt"
 brew "yamllint"
-{{- if eq .profile "home" }}
 brew "opentofu"
+{{- if eq .profile "work" }}
+brew "tea"
 {{- end }}
 
 # Containers and Kubernetes
@@ -52,6 +61,9 @@ brew "kubernetes-cli"
 brew "pluto"
 {{- if eq .profile "home" }}
 brew "talosctl"
+{{- end }}
+{{- if eq .profile "work" }}
+brew "kustomize"
 {{- end }}
 
 krew "blame"
