@@ -27,8 +27,8 @@ fi
 [[ -d $HOME/.krew/bin ]] && path+=("$HOME/.krew/bin")
 [[ -d $HOME/.local/bin ]] && path+=("$HOME/.local/bin")
 
+# Interactive shell options
 zmodload zsh/zutil
-zmodload zsh/complist
 zmodload zsh/parameter
 zmodload zsh/terminfo 2>/dev/null
 
@@ -43,6 +43,8 @@ HISTSIZE=0
 SAVEHIST=0
 setopt NO_SHARE_HISTORY
 
+# Completion and line editing
+zmodload zsh/complist
 autoload -Uz compinit
 compinit
 zstyle ':completion:*' use-cache on
@@ -50,10 +52,15 @@ zstyle ':completion:*' menu select
 zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
 setopt ALWAYS_TO_END COMPLETE_ALIASES COMPLETE_IN_WORD LIST_PACKED MAGIC_EQUAL_SUBST NO_LIST_BEEP
 
+# Select the keymap before Atuin installs its history bindings.
 bindkey -e
 KEYTIMEOUT=20
 
-# Colorize less/man if supported
+# Display, pager and editor defaults
+export CLICOLOR=1
+export LSCOLORS='ExGxFxDxCxegedabagacad'
+export MANROFFOPT='-c'
+
 if (( $+commands[less] )); then
     export PAGER=less
     export LESSHISTFILE="-"
@@ -66,8 +73,6 @@ if (( $+commands[less] )); then
         export MANPAGER='less -R -Dd+r -Du+b'
     fi
 fi
-
-export MANROFFOPT='-c'
 
 if (( $+commands[cursor] )); then
     export EDITOR='cursor -w'
@@ -82,9 +87,6 @@ elif (( $+commands[vi] )); then
 fi
 export VISUAL="${EDITOR}"
 
-export CLICOLOR=1
-export LSCOLORS='ExGxFxDxCxegedabagacad'
-
 if (( $+commands[fzf] )); then
     export FZF_DEFAULT_OPTS="--no-scrollbar --info=right --pointer='▌' --color=bg+:#414559,bg:#303446,spinner:#ca9ee6,hl:#e78284 --color=fg:#c6d0f5,header:#e78284,info:#949cbb,pointer:#ca9ee6 --color=marker:#ca9ee6,fg+:#c6d0f5,prompt:#ca9ee6,hl+:#e78284"
     if (( $+commands[fd] )); then
@@ -92,6 +94,7 @@ if (( $+commands[fzf] )); then
     fi
 fi
 
+# Register environment and navigation hooks before history and prompt hooks.
 if (( $+commands[direnv] )); then
     export DIRENV_LOG_FORMAT=""
     eval "$(direnv hook zsh)" 2>/dev/null || print -P "%F{yellow}Warning: Failed to initialize direnv hook%f" >&2
@@ -103,13 +106,13 @@ fi
 
 if (( $+commands[atuin] )); then
     eval "$(atuin init zsh)" 2>/dev/null || print -P "%F{yellow}Warning: Failed to initialize atuin%f" >&2
+    alias history='atuin history list --cmd-only'
 fi
 
 if (( $+commands[starship] )); then
     eval "$(starship init zsh)" 2>/dev/null || print -P "%F{yellow}Warning: Failed to initialize starship prompt%f" >&2
 fi
 
-(( $+commands[atuin] )) && alias history='atuin history list --cmd-only'
 alias ls='ls -F -G'
 (( $+commands[kubectl] )) && alias k='kubectl'
 (( $+commands[kubens] ))  && alias kns='kubens'

@@ -22,14 +22,6 @@ brew "watch"
 brew "wget"
 brew "yq"
 brew "zoxide"
-{{- if eq .profile "home" }}
-brew "mas"
-brew "restic"
-{{- end }}
-{{- if eq .profile "work" }}
-brew "gnupg"
-brew "hashicorp/tap/vault"
-{{- end }}
 
 # Development tools
 brew "actionlint"
@@ -43,12 +35,8 @@ brew "shellcheck"
 brew "uv"
 brew "yamlfmt"
 brew "yamllint"
-brew "opentofu"
-{{- if eq .profile "work" }}
-brew "tea"
-{{- end }}
 
-# Containers and Kubernetes
+# Infrastructure, containers and Kubernetes
 brew "colima"
 brew "crane"
 brew "docker"
@@ -58,13 +46,8 @@ brew "krew"
 brew "kubeconform"
 brew "kubectx"
 brew "kubernetes-cli"
+brew "opentofu"
 brew "pluto"
-{{- if eq .profile "home" }}
-brew "talosctl"
-{{- end }}
-{{- if eq .profile "work" }}
-brew "kustomize"
-{{- end }}
 
 krew "blame"
 krew "neat"
@@ -79,6 +62,12 @@ cask "krita"
 cask "linearmouse"
 cask "visual-studio-code"
 {{- if eq .profile "home" }}
+
+# Home
+brew "mas"
+brew "restic"
+brew "talosctl"
+
 cask "bambu-studio"
 cask "chatgpt"
 cask "discord"
@@ -89,5 +78,12 @@ mas "Keynote", id: 361285480
 mas "Numbers", id: 361304891
 mas "Pages", id: 361309726
 {{- else }}
+
+# Work
+brew "gnupg"
+brew "hashicorp/tap/vault"
+brew "kustomize"
+brew "tea"
+
 cask "claude"
 {{- end }}
