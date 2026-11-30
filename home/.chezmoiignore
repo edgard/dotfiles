@@ -1,0 +1,13 @@
+{{- $local := lstat (joinPath .chezmoi.destDir ".config/local") -}}
+{{- if and $local (ne $local.type "dir") -}}
+{{ fail "Existing ~/.config/local must be a real directory; reconcile it before applying" }}
+{{ end -}}
+{{ if ne .chezmoi.os "darwin" -}}
+{{ fail "These dotfiles support macOS only" }}
+{{ else if eq .profile "home" -}}
+.config/local/profiles/work
+{{ else if eq .profile "work" -}}
+.config/local/profiles/home
+{{ else -}}
+{{ fail "Select the home or work profile with chezmoi init" }}
+{{ end -}}

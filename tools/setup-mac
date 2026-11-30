@@ -1,0 +1,19 @@
+#!/bin/bash
+# Run after selecting a profile and restoring its age identity.
+set -euo pipefail
+[[ $(uname -s) == Darwin ]] || { echo 'macOS is required.' >&2; exit 1; }
+chezmoi apply
+"$HOME/.local/bin/update" install
+
+if [[ -t 0 && -t 1 ]] && command -v atuin >/dev/null; then
+    read -r -p 'Set up Atuin history and sync on this Mac? [y/N] ' answer || exit 0
+    case $answer in [Yy]|[Yy][Ee][Ss]) ;; *) exit 0 ;; esac
+    if [[ ! -f ${XDG_DATA_HOME:-$HOME/.local/share}/atuin/session ]]; then
+        atuin login
+    fi
+    if [[ -s $HOME/.zsh_history ]]; then
+        read -r -p 'Import existing Zsh history and keep the original file? [y/N] ' answer || exit 0
+        case $answer in [Yy]|[Yy][Ee][Ss]) HISTFILE="$HOME/.zsh_history" atuin import zsh ;; esac
+    fi
+    atuin sync
+fi

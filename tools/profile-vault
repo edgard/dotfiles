@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""One-time age key recovery and migration of legacy Bitwarden attachments."""
+import argparse
+import base64
+import filecmp
+import getpass
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unicodedata
+
+ROOT = Path(__file__).resolve().parents[1]
+HOME = Path.home()
+VAULT_ENV = os.environ.copy()
+
+
+def chezmoi(*args, **kwargs):
+    return subprocess.check_output(["chezmoi", "--source", str(ROOT), *args], **kwargs)
+
+
+def bw(*args):
+    return subprocess.check_output(["bw", *args], env=VAULT_ENV)
+
+
+def unique_item(name):
+    items = [i for i in json.loads(bw("list", "items", "--search", name)) if i["name"] == name]
+    if len(items) > 1:
+        raise ValueError(f"Multiple Bitwarden items named {name}. Resolve the duplicate first.")
+    return items[0] if items else None
+
+
+def private_dir(path):
+    if path.is_symlink():
+        raise ValueError(f"Refusing a symlink at {path}")
+    path.mkdir(mode=0o700, exist_ok=True)
+    path.chmod(0o700)
+
+
+def same_or_new(path, data):
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError(f"Unexpected file type at {path}")
+    if path.exists() and path.read_bytes() != data:
+        raise ValueError(f"Content conflict at {path}; originals retained")
+
+
+def write_private(path, data):
+    same_or_new(path, data)
+    if not path.exists():
+        with path.open("xb") as f:
+            f.write(data)
+    path.chmod(0o600)
+
+
+def recovery_config(key, scratch):
+    config = scratch / "recovery.toml"
+    config.write_text('encryption = "age"\n[age]\nidentity = ' + json.dumps(str(key)) + "\n")
+    return config
+
+
+def verify_identity(key, ciphertexts, scratch):
+    recipient = chezmoi("age-keygen", "-y", str(key))
+    config = recovery_config(key, scratch)
+    for source in ciphertexts:
+        subprocess.run(["chezmoi", "--config", str(config), "decrypt", str(source)],
+                       stdout=subprocess.DEVNULL, check=True)
+    return recipient
+
+
+def recover_key(profile, migrate, scratch):
+    name = f"_chezmoi_age_{profile}"
+    keydir = HOME / ".config/chezmoi/keys"
+    private_dir(keydir)
+    key = keydir / f"{profile}.txt"
+    if key.is_symlink() or (key.exists() and not key.is_file()):
+        raise ValueError("Unexpected identity file type")
+    source = ROOT / "home/dot_config/private_local/private_profiles" / f"private_{profile}"
+    ciphertexts = list(source.rglob("encrypted_*.age"))
+    item = unique_item(name)
+    if not item:
+        if not migrate:
+            raise ValueError(f"Missing recovery note {name}")
+        # The encoded argument contains only a note name and type.
+        note = {"name": name, "type": 2, "secureNote": {"type": 0}}
+        encoded = base64.b64encode(json.dumps(note).encode()).decode()
+        item = json.loads(bw("create", "item", encoded))
+    attachments = [a for a in item.get("attachments") or [] if a["fileName"] == key.name]
+    if not attachments:
+        if not migrate:
+            raise ValueError(f"No backed-up identity in {name}")
+        if not key.exists():
+            if ciphertexts:
+                raise ValueError("Ciphertext already exists. Recover the original identity before continuing.")
+            write_private(key, chezmoi("age-keygen"))
+        verify_identity(key, ciphertexts, scratch)
+        bw("create", "attachment", "--file", str(key), "--itemid", item["id"])
+    bw("sync")
+    item = json.loads(bw("get", "item", item["id"]))
+    matches = [a for a in item.get("attachments") or [] if a["fileName"] == key.name]
+    if len(matches) != 1:
+        raise ValueError(f"Expected exactly one {key.name} attachment in {name}")
+    recovered = scratch / "recovery"
+    bw("get", "attachment", matches[0]["id"], "--itemid", item["id"], "--output", str(recovered))
+    recipient = verify_identity(recovered, ciphertexts, scratch)
+    public = key.with_suffix(".txt.pub")
+    same_or_new(public, recipient)
+    write_private(key, recovered.read_bytes())
+    write_private(public, recipient)
+    return recovered
+
+
+def migrate_files(profile, key, scratch):
+    legacy = unique_item(f"_chezmoi_{profile}")
+    if not legacy:
+        raise ValueError("The legacy profile note was not found")
+    local = HOME / ".config/local"
+    if local.is_symlink():
+        raise ValueError("Refusing to migrate through a symlinked local directory")
+    local.mkdir(mode=0o700, exist_ok=True)
+    private_dir(local / "profiles")
+    target = local / "profiles" / profile
+    private_dir(target)
+    managed = {os.fsdecode(p) for p in chezmoi("managed", "-0", "--path-style=absolute").split(b"\0") if p}
+    managed_spelling = {unicodedata.normalize("NFD", p).casefold(): p for p in managed}
+    files = []
+    names = set()
+    for i, attachment in enumerate(legacy.get("attachments") or []):
+        name = attachment["fileName"]
+        normalized = unicodedata.normalize("NFD", name).casefold()
+        if not name or Path(name).name != name or name in (".", "..") or normalized in names:
+            raise ValueError("Invalid or duplicate attachment filename")
+        names.add(normalized)
+        staged = scratch / f"attachment-{i}"
+        bw("get", "attachment", attachment["id"], "--itemid", legacy["id"], "--output", str(staged))
+        data = staged.read_bytes()
+        same_or_new(local / name, data)
+        path = target / name
+        previous = managed_spelling.get(unicodedata.normalize("NFD", str(path)).casefold())
+        if previous is not None and previous != str(path):
+            raise ValueError(f"Filename spelling conflicts with an existing managed file: {name!r}")
+        same_or_new(path, data)
+        if str(path) in managed and chezmoi("cat", str(path)) != data:
+            raise ValueError(f"Existing chezmoi source differs for {name!r}")
+        files.append((staged, path))
+    config = recovery_config(key, scratch)
+    for staged, path in files:
+        write_private(path, staged.read_bytes())
+        if str(path) not in managed:
+            chezmoi("add", "--encrypt", "--", str(path))
+        source = Path(os.fsdecode(chezmoi("source-path", "--", str(path))).rstrip("\n"))
+        if not source.name.startswith("encrypted_") or source.suffix != ".age":
+            raise ValueError("Expected a native encrypted source")
+        plaintext = chezmoi("--config", str(config), "decrypt", str(source))
+        if plaintext != staged.read_bytes() or not filecmp.cmp(staged, path, shallow=False):
+            raise ValueError("Recovery verification failed")
+    print(f"Verified the recovered age key and {len(files)} encrypted profile files. Originals retained.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("restore", "migrate"))
+    action = parser.parse_args().action
+    os.umask(0o077)
+    profile = chezmoi("execute-template", "{{ .profile }}").decode()
+    if profile not in ("home", "work"):
+        raise ValueError("Initialize chezmoi with the home or work profile first")
+    config = json.loads(chezmoi("dump-config", "--format", "json"))
+    expected = HOME / ".config/chezmoi/keys" / f"{profile}.txt"
+    age = config["age"]
+    if (config["encryption"] != "age" or age["identity"] != str(expected)
+            or age["recipientsFile"] != str(expected) + ".pub"
+            or any(age[k] for k in ("recipient", "recipients", "recipientsFiles", "symmetric", "passphrase", "args"))):
+        raise ValueError("Run chezmoi init with the new profile configuration before migrating")
+    owned = False
+    try:
+        if not VAULT_ENV.get("BW_SESSION"):
+            state = json.loads(bw("status"))["status"]
+            if not sys.stdin.isatty():
+                raise ValueError("Open an interactive terminal to unlock Bitwarden")
+            if state == "unauthenticated":
+                raise ValueError("Run bw login interactively, then retry")
+            password = getpass.getpass("Bitwarden master password (hidden): ")
+            try:
+                session = subprocess.check_output(
+                    ["bw", "unlock", "--passwordenv", "DOTFILES_BW_UNLOCK", "--raw"],
+                    env=dict(VAULT_ENV, DOTFILES_BW_UNLOCK=password),
+                )
+            finally:
+                del password
+            VAULT_ENV["BW_SESSION"] = session.decode().strip()
+            owned = True
+        bw("sync")
+        with tempfile.TemporaryDirectory(prefix="chezmoi-private-") as directory:
+            scratch = Path(directory)
+            key = recover_key(profile, action == "migrate", scratch)
+            if action == "migrate":
+                migrate_files(profile, key, scratch)
+            else:
+                print(f"Verified and restored the {profile} age identity.")
+    finally:
+        if owned:
+            bw("lock")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, subprocess.CalledProcessError) as err:
+        # Some CLI args can contain an encoded note. Keep failures metadata-only.
+        sys.exit(f"Failed: {err}" if not isinstance(err, subprocess.CalledProcessError)
+                 else f"{err.cmd[0]} {err.cmd[1]} exited {err.returncode}")

@@ -1,1 +1,11 @@
-extras/Brewfile*.lock.json
+# The flat override directory and age identities are machine-local.
+/home/dot_config/local/**/*
+/home/dot_config/private_local/**/*
+/home/dot_config/chezmoi/
+/home/dot_config/private_chezmoi/
+!/home/dot_config/private_local/private_profiles/
+!/home/dot_config/private_local/private_profiles/**/
+!/home/dot_config/private_local/private_profiles/**/encrypted_*.age
+!/home/dot_config/private_local/private_profiles/private_home/.chezmoiignore
+!/home/dot_config/private_local/private_profiles/private_work/.chezmoiignore
+__pycache__/

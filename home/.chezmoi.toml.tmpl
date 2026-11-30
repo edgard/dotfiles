@@ -1,0 +1,13 @@
+{{- $profile := promptChoiceOnce . "profile" "Profile" (list "home" "work") "home" -}}
+{{- $key := joinPath .chezmoi.homeDir ".config/chezmoi/keys" (printf "%s.txt" $profile) -}}
+encryption = "age"
+
+[age]
+identity = {{ $key | quote }}
+recipientsFile = {{ printf "%s.pub" $key | quote }}
+
+[diff]
+exclude = ["encrypted"]
+
+[data]
+profile = {{ $profile | quote }}

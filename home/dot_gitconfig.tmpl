@@ -1,8 +1,5 @@
 # Global Git Configuration
 
-[include]
-    path = ~/.config/local/gitconfig  # Local overrides (optional)
-
 ##############################################################################
 # Core Settings
 ##############################################################################
@@ -103,12 +100,17 @@
 # Special Cases
 ##############################################################################
 
-[credential "https://github.com"]
-        helper =
-        helper = !/opt/homebrew/bin/gh auth git-credential
-[credential "https://gist.github.com"]
-        helper =
-        helper = !/opt/homebrew/bin/gh auth git-credential
-
 [http "https://gopkg.in"]
     followRedirects = true
+
+# Recheck migrated files on apply. Reading identical files twice would append
+# multivalued settings such as fetch refspecs twice.
+{{- $local := joinPath .chezmoi.destDir ".config" "local" }}
+{{- $profile := joinPath $local "profiles" .profile "gitconfig" }}
+{{- $legacy := joinPath $local "gitconfig" }}
+{{- $duplicate := output "/bin/sh" "-c" `if [ -f "$1" ] && [ -f "$2" ] && /usr/bin/cmp -s "$1" "$2"; then printf same; fi` "sh" $profile $legacy }}
+[include]
+{{- if ne $duplicate "same" }}
+    path = ~/.config/local/profiles/{{ .profile }}/gitconfig
+{{- end }}
+    path = ~/.config/local/gitconfig

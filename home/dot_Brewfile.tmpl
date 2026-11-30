@@ -1,0 +1,81 @@
+{{- if not (has .profile (list "home" "work")) -}}
+{{- fail (printf "Unsupported workstation profile %q (expected home or work)" .profile) -}}
+{{- end -}}
+# Managed by chezmoi for the {{ .profile }} profile.
+tap "gyorgysh/keepresso"
+
+# Command-line tools
+brew "atuin"
+brew "bitwarden-cli"
+brew "chezmoi"
+brew "fd"
+brew "fzf"
+brew "jq"
+brew "ripgrep"
+brew "secretspec"
+brew "starship"
+brew "tree"
+brew "watch"
+brew "wget"
+brew "yq"
+brew "zoxide"
+{{- if eq .profile "home" }}
+brew "mas"
+brew "restic"
+{{- end }}
+
+# Development tools
+brew "actionlint"
+brew "direnv"
+brew "go"
+brew "go-task"
+brew "node"
+brew "prettier"
+brew "shellcheck"
+brew "uv"
+brew "yamlfmt"
+brew "yamllint"
+{{- if eq .profile "home" }}
+brew "opentofu"
+{{- end }}
+
+# Containers and Kubernetes
+brew "colima"
+brew "crane"
+brew "docker"
+brew "helm"
+brew "k9s"
+brew "krew"
+brew "kubeconform"
+brew "kubectx"
+brew "kubernetes-cli"
+brew "pluto"
+{{- if eq .profile "home" }}
+brew "talosctl"
+{{- end }}
+
+krew "blame"
+krew "neat"
+krew "resource-capacity"
+
+# macOS applications
+cask "appcleaner"
+cask "ghostty"
+cask "google-chrome"
+cask "gyorgysh/keepresso/keepresso", trusted: true
+cask "krita"
+cask "linearmouse"
+cask "visual-studio-code"
+{{- if eq .profile "home" }}
+cask "bambu-studio"
+cask "chatgpt"
+cask "discord"
+cask "telegram-desktop"
+
+mas "iMovie", id: 408981434
+mas "Keynote", id: 361285480
+mas "Numbers", id: 361304891
+mas "Pages", id: 361309726
+{{- else }}
+cask "claude"
+{{- end }}

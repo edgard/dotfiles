@@ -1,0 +1,12 @@
+{{ if eq .chezmoi.os "darwin" -}}
+#!/bin/bash
+set -euo pipefail
+
+# Older versions disabled verification. Removing the overrides restores Apple's defaults.
+domain=com.apple.frameworks.diskimages
+for key in skip-verify skip-verify-locked skip-verify-remote; do
+    if defaults read "$domain" "$key" >/dev/null 2>&1; then
+        defaults delete "$domain" "$key"
+    fi
+done
+{{ end -}}

@@ -1,0 +1,83 @@
+#!/bin/bash
+set -euo pipefail
+
+usage() {
+    cat <<'HELP'
+Usage: update [install|cleanup] [-y|--yes]
+       update --help
+
+  update          Apply chezmoi updates, refresh Homebrew, upgrade the
+                  packages in ~/.Brewfile, then run Bundle cleanup.
+  update install  Install the active profile's ~/.Brewfile without cleanup.
+  update cleanup  Show installed items in undeclared extension categories,
+                  then let Homebrew list removals and ask for confirmation.
+  -y, --yes       Authorize cleanup without prompting.
+HELP
+}
+
+fail() {
+    printf 'update: %s\n' "$*" >&2
+    exit 1
+}
+
+action=update
+assume_yes=false
+for arg in "$@"; do
+    case "$arg" in
+        -h|--help) usage; exit 0 ;;
+        -y|--yes) assume_yes=true ;;
+        install|cleanup|secrets)
+            [[ $action == update ]] || fail "Choose one command. See update --help."
+            action=$arg ;;
+        --profile|--profile=*) fail "Select the profile in your chezmoi configuration, then run chezmoi apply." ;;
+        *) fail "Unknown argument '$arg'. See update --help." ;;
+    esac
+done
+
+if [[ $action == secrets ]]; then
+    fail 'Manage profile files with chezmoi add --encrypt ~/.config/local/profiles/<profile>/<file> and chezmoi apply.'
+fi
+
+# Install and upgrade must leave all cleanup to the explicit step below.
+unset HOMEBREW_BUNDLE_INSTALL_CLEANUP HOMEBREW_BUNDLE_FORCE_INSTALL_CLEANUP
+brewfile="$HOME/.Brewfile"
+if [[ $action == update ]]; then
+    chezmoi update
+fi
+[[ -f $brewfile && -s $brewfile ]] || fail "Missing or empty $brewfile. Run chezmoi apply."
+
+case "$action" in
+    install) exec brew bundle install --file="$brewfile" ;;
+    update)
+        brew update
+        brew bundle upgrade --file="$brewfile" ;;
+esac
+
+# A stale or truncated target must never become the cleanup inventory.
+chezmoi verify "$brewfile" || fail "Reconcile $brewfile with chezmoi before cleanup."
+formulae=$(brew bundle list --formula --file="$brewfile")
+grep -Fxq chezmoi <<< "$formulae" || fail "The workstation Brewfile must declare the chezmoi formula."
+
+# Bundle leaves an extension's installed items alone when it has no entries.
+# Ask Bundle which categories are empty, then dump just those categories.
+set --
+for category in mas vscode go cargo uv krew npm; do
+    declared=$(brew bundle list "--$category" --file="$brewfile")
+    if [[ -z $declared ]]; then
+        set -- "$@" "--$category"
+    fi
+done
+if (( $# )); then
+    inventory=$(brew bundle dump --file=- --no-describe "$@")
+    if [[ -n $inventory ]]; then
+        items=$(brew bundle list --file=- "$@" <<< "$inventory")
+        [[ -n $items ]] || fail "Homebrew returned an unreadable extension inventory."
+        printf 'Installed items retained in undeclared extension categories:\n%s\n' "$inventory"
+    fi
+fi
+
+set -- brew bundle cleanup --all --file="$brewfile"
+if [[ $assume_yes == true ]]; then
+    set -- "$@" --force
+fi
+exec "$@"

@@ -1,0 +1,131 @@
+# Ghostty's shell integration must initialize before the prompt and other hooks.
+if [[ -n $GHOSTTY_RESOURCES_DIR ]]; then
+    source "$GHOSTTY_RESOURCES_DIR/shell-integration/zsh/ghostty-integration"
+fi
+
+# Set up Homebrew and its completion definitions before running compinit.
+typeset -U path fpath
+[[ -x /usr/libexec/path_helper ]] && eval "$(/usr/libexec/path_helper -s)"
+for _brew in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+    [[ -x $_brew ]] || continue
+    eval "$("$_brew" shellenv zsh)"
+    # shellenv can emit nothing if the inherited PATH already starts with Homebrew.
+    fpath=("$_brew:h:h/share/zsh/site-functions" "${fpath[@]}")
+    export FPATH
+    break
+done
+unset _brew
+
+if (( $+commands[go] )); then
+    export GOPATH="${GOPATH:-$HOME/.go}"
+    path+=("$GOPATH/bin")
+fi
+if (( $+commands[node] )); then
+    export NPM_CONFIG_PREFIX="${NPM_CONFIG_PREFIX:-$HOME/.npm-global}"
+    path+=("$NPM_CONFIG_PREFIX/bin")
+fi
+[[ -d $HOME/.krew/bin ]] && path+=("$HOME/.krew/bin")
+[[ -d $HOME/.local/bin ]] && path+=("$HOME/.local/bin")
+
+zmodload zsh/zutil
+zmodload zsh/complist
+zmodload zsh/parameter
+zmodload zsh/terminfo 2>/dev/null
+
+setopt COMBINING_CHARS INTERACTIVE_COMMENTS NO_BEEP PATH_SCRIPT PROMPT_SUBST
+setopt AUTO_PUSHD PUSHD_TO_HOME PUSHD_MINUS PUSHD_SILENT PUSHD_IGNORE_DUPS
+setopt EXTENDED_GLOB RC_EXPAND_PARAM NO_CASE_GLOB NO_CASE_MATCH NO_NOMATCH
+setopt AUTO_RESUME LONG_LIST_JOBS NO_BG_NICE NO_HUP
+
+# Atuin owns command history.
+HISTFILE=/dev/null
+HISTSIZE=0
+SAVEHIST=0
+setopt NO_SHARE_HISTORY
+
+autoload -Uz compinit
+compinit
+zstyle ':completion:*' use-cache on
+zstyle ':completion:*' menu select
+zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
+setopt ALWAYS_TO_END COMPLETE_ALIASES COMPLETE_IN_WORD LIST_PACKED MAGIC_EQUAL_SUBST NO_LIST_BEEP
+
+bindkey -e
+KEYTIMEOUT=20
+
+# Colorize less/man if supported
+if (( $+commands[less] )); then
+    export PAGER=less
+    export LESSHISTFILE="-"
+
+    if less --help 2>&1 | command grep -q -- '--use-color'; then
+        export LESS='--use-color -R -i -j4 -M -X -F'
+        export MANPAGER='less --use-color -R -Dd+r -Du+b'
+    else
+        export LESS='-R -i -j4 -M -X -F'
+        export MANPAGER='less -R -Dd+r -Du+b'
+    fi
+fi
+
+export MANROFFOPT='-c'
+
+if (( $+commands[cursor] )); then
+    export EDITOR='cursor -w'
+elif (( $+commands[code] )); then
+    export EDITOR='code -w'
+elif (( $+commands[nvim] )); then
+    export EDITOR=nvim
+elif (( $+commands[vim] )); then
+    export EDITOR=vim
+elif (( $+commands[vi] )); then
+    export EDITOR=vi
+fi
+export VISUAL="${EDITOR}"
+
+export CLICOLOR=1
+export LSCOLORS='ExGxFxDxCxegedabagacad'
+
+if (( $+commands[fzf] )); then
+    export FZF_DEFAULT_OPTS="--no-scrollbar --info=right --pointer='▌' --color=bg+:#414559,bg:#303446,spinner:#ca9ee6,hl:#e78284 --color=fg:#c6d0f5,header:#e78284,info:#949cbb,pointer:#ca9ee6 --color=marker:#ca9ee6,fg+:#c6d0f5,prompt:#ca9ee6,hl+:#e78284"
+    if (( $+commands[fd] )); then
+        export FZF_DEFAULT_COMMAND='fd --type f --hidden --follow --exclude .git'
+    fi
+fi
+
+if (( $+commands[direnv] )); then
+    export DIRENV_LOG_FORMAT=""
+    eval "$(direnv hook zsh)" 2>/dev/null || print -P "%F{yellow}Warning: Failed to initialize direnv hook%f" >&2
+fi
+
+if (( $+commands[zoxide] )); then
+    eval "$(zoxide init zsh)" 2>/dev/null || print -P "%F{yellow}Warning: Failed to initialize zoxide%f" >&2
+fi
+
+if (( $+commands[atuin] )); then
+    eval "$(atuin init zsh)" 2>/dev/null || print -P "%F{yellow}Warning: Failed to initialize atuin%f" >&2
+fi
+
+if (( $+commands[starship] )); then
+    eval "$(starship init zsh)" 2>/dev/null || print -P "%F{yellow}Warning: Failed to initialize starship prompt%f" >&2
+fi
+
+(( $+commands[atuin] )) && alias history='atuin history list --cmd-only'
+alias ls='ls -F -G'
+(( $+commands[kubectl] )) && alias k='kubectl'
+(( $+commands[kubens] ))  && alias kns='kubens'
+(( $+commands[kubectx] )) && alias kctx='kubectx'
+
+# Source at top level so declarations in private files survive startup.
+_local_dir="$HOME/.config/local"
+for _file in "$_local_dir/profiles/{{ .profile }}"/*.zsh(N-.on); do
+    # A migrated file may still have an identical copy in the legacy directory.
+    _legacy="$_local_dir/${_file:t}"
+    if [[ -f $_legacy ]] && command cmp -s "$_file" "$_legacy"; then
+        continue
+    fi
+    source "$_file"
+done
+for _file in "$_local_dir"/*.zsh(N-.on); do
+    source "$_file"
+done
+unset _local_dir _file _legacy
