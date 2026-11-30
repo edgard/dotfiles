@@ -1,89 +1,107 @@
-{{- if not (has .profile (list "home" "work")) -}}
+{{- $home := eq .profile "home" -}}
+{{- $work := eq .profile "work" -}}
+{{- if not (or $home $work) -}}
 {{- fail (printf "Unsupported workstation profile %q (expected home or work)" .profile) -}}
 {{- end -}}
 # Managed by chezmoi for the {{ .profile }} profile.
+
+# Taps -----------------------------------------------------------------------
 tap "gyorgysh/keepresso"
-{{- if eq .profile "work" }}
+{{- if $work }}
 tap "hashicorp/tap"
 {{- end }}
 
-# Command-line tools
+# Formulae -------------------------------------------------------------------
+brew "actionlint"
 brew "atuin"
 brew "bitwarden-cli"
 brew "chezmoi"
-brew "fd"
-brew "fzf"
-brew "jq"
-brew "ripgrep"
-brew "secretspec"
-brew "starship"
-brew "tree"
-brew "watch"
-brew "wget"
-brew "yq"
-brew "zoxide"
-
-# Development tools
-brew "actionlint"
-brew "direnv"
-brew "gh"
-brew "go"
-brew "go-task"
-brew "node"
-brew "prettier"
-brew "shellcheck"
-brew "uv"
-brew "yamlfmt"
-brew "yamllint"
-
-# Infrastructure, containers and Kubernetes
 brew "colima"
 brew "crane"
+brew "direnv"
 brew "docker"
+brew "fd"
+brew "fzf"
+brew "gh"
+{{- if $work }}
+brew "gnupg"
+{{- end }}
+brew "go"
+brew "go-task"
+{{- if $work }}
+brew "hashicorp/tap/vault"
+{{- end }}
 brew "helm"
+brew "jq"
 brew "k9s"
 brew "krew"
 brew "kubeconform"
 brew "kubectx"
 brew "kubernetes-cli"
+{{- if $work }}
+brew "kustomize"
+{{- end }}
+{{- if $home }}
+brew "mas"
+{{- end }}
+brew "node"
 brew "opentofu"
 brew "pluto"
+brew "prettier"
+{{- if $home }}
+brew "restic"
+{{- end }}
+brew "ripgrep"
+brew "secretspec"
+brew "shellcheck"
+brew "starship"
+{{- if $home }}
+brew "talosctl"
+{{- end }}
+{{- if $work }}
+brew "tea"
+{{- end }}
+brew "tree"
+brew "uv"
+brew "watch"
+brew "wget"
+brew "yamlfmt"
+brew "yamllint"
+brew "yq"
+brew "zoxide"
 
-krew "blame"
-krew "neat"
-krew "resource-capacity"
-
-# macOS applications
+# Casks ----------------------------------------------------------------------
 cask "appcleaner"
+{{- if $home }}
+cask "bambu-studio"
+cask "chatgpt"
+{{- end }}
+{{- if $work }}
+cask "claude"
+{{- end }}
+{{- if $home }}
+cask "discord"
+{{- end }}
 cask "ghostty"
 cask "google-chrome"
 cask "gyorgysh/keepresso/keepresso", trusted: true
 cask "krita"
 cask "linearmouse"
-cask "visual-studio-code"
-{{- if eq .profile "home" }}
-
-# Home
-brew "mas"
-brew "restic"
-brew "talosctl"
-
-cask "bambu-studio"
-cask "chatgpt"
-cask "discord"
+{{- if $home }}
 cask "telegram-desktop"
+{{- end }}
+cask "visual-studio-code"
 
+{{- if $home }}
+
+# Mac App Store --------------------------------------------------------------
 mas "iMovie", id: 408981434
 mas "Keynote", id: 361285480
 mas "Numbers", id: 361304891
 mas "Pages", id: 361309726
-{{- else }}
-
-# Work
-brew "gnupg"
-brew "hashicorp/tap/vault"
-brew "kustomize"
-brew "tea"
-
-cask "claude"
 {{- end }}
+
+# Krew plugins ---------------------------------------------------------------
+krew "blame"
+krew "neat"
+krew "resource-capacity"
