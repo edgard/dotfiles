@@ -26,17 +26,12 @@ for arg in "$@"; do
     case "$arg" in
         -h|--help) usage; exit 0 ;;
         -y|--yes) assume_yes=true ;;
-        install|cleanup|secrets)
+        install|cleanup)
             [[ $action == update ]] || fail "Choose one command. See update --help."
             action=$arg ;;
-        --profile|--profile=*) fail "Select the profile in your chezmoi configuration, then run chezmoi apply." ;;
         *) fail "Unknown argument '$arg'. See update --help." ;;
     esac
 done
-
-if [[ $action == secrets ]]; then
-    fail 'Manage profile files with chezmoi add --encrypt ~/.config/local/profiles/<profile>/<file> and chezmoi apply.'
-fi
 
 # Install and upgrade must leave all cleanup to the explicit step below.
 unset HOMEBREW_BUNDLE_INSTALL_CLEANUP HOMEBREW_BUNDLE_FORCE_INSTALL_CLEANUP

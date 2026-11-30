@@ -103,12 +103,11 @@
 [http "https://gopkg.in"]
     followRedirects = true
 
-# Recheck migrated files on apply. Reading identical files twice would append
-# multivalued settings such as fetch refspecs twice.
+# Include identical settings once so multivalued entries such as fetch refspecs stay unique.
 {{- $local := joinPath .chezmoi.destDir ".config" "local" }}
 {{- $profile := joinPath $local "profiles" .profile "gitconfig" }}
-{{- $legacy := joinPath $local "gitconfig" }}
-{{- $duplicate := output "/bin/sh" "-c" `if [ -f "$1" ] && [ -f "$2" ] && /usr/bin/cmp -s "$1" "$2"; then printf same; fi` "sh" $profile $legacy }}
+{{- $override := joinPath $local "gitconfig" }}
+{{- $duplicate := output "/bin/sh" "-c" `if [ -f "$1" ] && [ -f "$2" ] && /usr/bin/cmp -s "$1" "$2"; then printf same; fi` "sh" $profile $override }}
 [include]
 {{- if ne $duplicate "same" }}
     path = ~/.config/local/profiles/{{ .profile }}/gitconfig

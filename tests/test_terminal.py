@@ -72,15 +72,15 @@ class TerminalTest(unittest.TestCase):
                 self.assertEqual(subprocess.check_output(command, env=self.env, text=True).strip(), "custom")
                 override.unlink()
 
-    def test_git_upgrade_deduplicates_an_existing_legacy_file(self):
+    def test_git_loads_identical_multivalued_settings_once(self):
         source = self.home / "source"
         profile = source / "dot_config/local/profiles/work"
         profile.mkdir(parents=True)
         self.local.mkdir(parents=True)
-        legacy = self.local / "gitconfig"
-        legacy.write_text("[remote \"origin\"]\n fetch = legacy\n")
+        override = self.local / "gitconfig"
+        override.write_text("[remote \"origin\"]\n fetch = local\n")
         profile_file = profile / "gitconfig"
-        profile_file.write_bytes(legacy.read_bytes())
+        profile_file.write_bytes(override.read_bytes())
         shutil.copy(SOURCE / "dot_gitconfig.tmpl", source / "dot_gitconfig.tmpl")
         config = self.home / "chezmoi.toml"
         config.write_text('[data]\nprofile = "work"\n')
@@ -90,7 +90,7 @@ class TerminalTest(unittest.TestCase):
 
         for _ in range(2):
             subprocess.run(apply, env=self.env, check=True)
-            self.assertEqual(subprocess.check_output(read, env=self.env, text=True), "legacy\n")
+            self.assertEqual(subprocess.check_output(read, env=self.env, text=True), "local\n")
         profile_file.write_text("[remote \"origin\"]\n fetch = profile\n")
         subprocess.run(apply, env=self.env, check=True)
-        self.assertEqual(subprocess.check_output(read, env=self.env, text=True), "profile\nlegacy\n")
+        self.assertEqual(subprocess.check_output(read, env=self.env, text=True), "profile\nlocal\n")

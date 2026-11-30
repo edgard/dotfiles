@@ -126,14 +126,11 @@ class UpdateTests(unittest.TestCase):
                 self.assertNotEqual(self.update("--yes", "cleanup").returncode, 0)
                 self.assertNotIn("brew bundle cleanup", self.calls.read_text())
 
-    def test_profile_and_legacy_secrets(self):
-        result = self.update("--profile", "work", "cleanup", "-y")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("chezmoi", result.stderr)
-        result = self.update("secrets")
-        self.assertIn("chezmoi add --encrypt", result.stdout + result.stderr)
-        self.assertIn("chezmoi apply", result.stdout + result.stderr)
-        self.assertEqual(self.calls.read_text(), "")
+    def test_invalid_args_stop_before_package_operations(self):
+        for args in (("unknown",), ("install", "cleanup", "--yes")):
+            with self.subTest(args=args):
+                self.assertNotEqual(self.update(*args).returncode, 0)
+                self.assertEqual(self.calls.read_text(), "")
 
 
 if __name__ == "__main__":

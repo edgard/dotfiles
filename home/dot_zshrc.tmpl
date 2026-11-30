@@ -118,9 +118,9 @@ alias ls='ls -F -G'
 # Source at top level so declarations in private files survive startup.
 _local_dir="$HOME/.config/local"
 for _file in "$_local_dir/profiles/{{ .profile }}"/*.zsh(N-.on); do
-    # A migrated file may still have an identical copy in the legacy directory.
-    _legacy="$_local_dir/${_file:t}"
-    if [[ -f $_legacy ]] && command cmp -s "$_file" "$_legacy"; then
+    # Source identical overrides once, with the other machine-local files.
+    _override="$_local_dir/${_file:t}"
+    if [[ -f $_override ]] && command cmp -s "$_file" "$_override"; then
         continue
     fi
     source "$_file"
@@ -128,4 +128,4 @@ done
 for _file in "$_local_dir"/*.zsh(N-.on); do
     source "$_file"
 done
-unset _local_dir _file _legacy
+unset _local_dir _file _override

@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Restore the shared chezmoi age identity from Bitwarden."""
+import argparse
+import getpass
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+KEY = Path.home() / ".config/chezmoi/keys/home.txt"
+NOTE = "_chezmoi_age_home"
+
+
+def download_key(destination):
+    env = os.environ.copy()
+
+    def bw(*args):
+        return subprocess.check_output(["bw", *args], env=env)
+
+    existing_session = env.get("BW_SESSION")
+    if not existing_session:
+        if json.loads(bw("status"))["status"] == "unauthenticated":
+            raise ValueError("Run bw login, then retry")
+        if not sys.stdin.isatty():
+            raise ValueError("Open an interactive terminal to unlock Bitwarden")
+        password = getpass.getpass("Bitwarden master password (hidden): ")
+        try:
+            session = subprocess.check_output(
+                ["bw", "unlock", "--passwordenv", "DOTFILES_BW_UNLOCK", "--raw"],
+                env=dict(env, DOTFILES_BW_UNLOCK=password),
+            )
+        finally:
+            del password
+        env["BW_SESSION"] = session.decode().strip()
+
+    try:
+        bw("sync")
+        items = [i for i in json.loads(bw("list", "items", "--search", NOTE)) if i["name"] == NOTE]
+        if len(items) != 1:
+            raise ValueError(f"Expected exactly one Bitwarden item named {NOTE}")
+        item = items[0]
+        attachments = [a for a in item.get("attachments") or [] if a["fileName"] == KEY.name]
+        if len(attachments) != 1:
+            raise ValueError(f"Expected exactly one {KEY.name} attachment in {NOTE}")
+        bw("get", "attachment", attachments[0]["id"], "--itemid", item["id"], "--output", str(destination))
+    finally:
+        if not existing_session:
+            bw("lock")
+
+
+def check_existing(target, candidate):
+    if target.is_symlink() or (target.exists() and not target.is_file()):
+        raise ValueError(f"Unexpected file type at {target}")
+    if target.exists() and target.read_bytes() != candidate.read_bytes():
+        raise ValueError(f"Conflicting local file: {target}")
+
+
+def restore():
+    config = json.loads(subprocess.check_output(["chezmoi", "--source", ROOT, "dump-config", "--format", "json"]))
+    age = config["age"]
+    if (config["encryption"] != "age" or age["identity"] != str(KEY)
+            or age["recipientsFile"] != str(KEY) + ".pub"
+            or any(age[k] for k in ("identities", "recipient", "recipients", "recipientsFiles",
+                                    "symmetric", "passphrase", "args"))):
+        raise ValueError("Run chezmoi init to configure the shared age identity")
+
+    if KEY.parent.is_symlink():
+        raise ValueError(f"Unexpected symlink at {KEY.parent}")
+    KEY.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    KEY.parent.chmod(0o700)
+    with tempfile.TemporaryDirectory(dir=KEY.parent) as directory:
+        stage = Path(directory)
+        identity = stage / KEY.name
+        public = stage / (KEY.name + ".pub")
+        download_key(identity)
+        identity.chmod(0o600)
+        public.write_bytes(subprocess.check_output(["chezmoi", "age-keygen", "-y", identity],
+                                                   stderr=subprocess.PIPE))
+
+        verify_config = stage / "verify.json"
+        verify_config.write_text(json.dumps({"encryption": "age", "age": {"identity": str(identity)}}))
+        profiles = ROOT / "home/dot_config/private_local/private_profiles"
+        for source in profiles.rglob("encrypted_*.age"):
+            subprocess.run(["chezmoi", "--config", verify_config, "decrypt", source],
+                           stdout=subprocess.DEVNULL, check=True)
+
+        # Check both destinations before atomically installing either file.
+        for candidate in (identity, public):
+            check_existing(KEY.parent / candidate.name, candidate)
+        for candidate in (identity, public):
+            target = KEY.parent / candidate.name
+            try:
+                os.link(candidate, target)
+            except FileExistsError:
+                check_existing(target, candidate)
+            target.chmod(0o600)
+    print("Verified and restored the shared age identity.")
+
+
+if __name__ == "__main__":
+    argparse.ArgumentParser(description=__doc__).parse_args()
+    os.umask(0o077)
+    try:
+        restore()
+    except subprocess.CalledProcessError as err:
+        sys.exit(f"{err.cmd[0]} {err.cmd[1]} exited {err.returncode}")
+    except (OSError, ValueError) as err:
+        sys.exit(str(err))
