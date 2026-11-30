@@ -2,11 +2,11 @@
 """One-time age key recovery and migration of legacy Bitwarden attachments."""
 import argparse
 import base64
-import filecmp
 import getpass
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,6 +15,9 @@ import unicodedata
 ROOT = Path(__file__).resolve().parents[1]
 HOME = Path.home()
 VAULT_ENV = os.environ.copy()
+PROFILES_SOURCE = ROOT / "home/dot_config/private_local/private_profiles"
+KEY = HOME / ".config/chezmoi/keys/home.txt"
+RECOVERY_NOTE = "_chezmoi_age_home"
 
 
 def chezmoi(*args, **kwargs):
@@ -69,61 +72,97 @@ def verify_identity(key, ciphertexts, scratch):
     return recipient
 
 
-def recover_key(profile, migrate, scratch):
-    name = f"_chezmoi_age_{profile}"
-    keydir = HOME / ".config/chezmoi/keys"
-    private_dir(keydir)
-    key = keydir / f"{profile}.txt"
-    if key.is_symlink() or (key.exists() and not key.is_file()):
+def recover_key(create, install, scratch):
+    # Both profiles retain the original home identity and recovery attachment.
+    key = KEY
+    if key.parent.is_symlink() or key.is_symlink() or (key.exists() and not key.is_file()):
         raise ValueError("Unexpected identity file type")
-    source = ROOT / "home/dot_config/private_local/private_profiles" / f"private_{profile}"
-    ciphertexts = list(source.rglob("encrypted_*.age"))
-    item = unique_item(name)
-    if not item:
-        if not migrate:
-            raise ValueError(f"Missing recovery note {name}")
-        # The encoded argument contains only a note name and type.
-        note = {"name": name, "type": 2, "secureNote": {"type": 0}}
-        encoded = base64.b64encode(json.dumps(note).encode()).decode()
-        item = json.loads(bw("create", "item", encoded))
-    attachments = [a for a in item.get("attachments") or [] if a["fileName"] == key.name]
+    ciphertexts = sorted(PROFILES_SOURCE.rglob("encrypted_*.age"))
+    item = unique_item(RECOVERY_NOTE)
+    attachments = [a for a in (item or {}).get("attachments") or [] if a["fileName"] == key.name]
     if not attachments:
-        if not migrate:
-            raise ValueError(f"No backed-up identity in {name}")
+        if not create:
+            raise ValueError(f"No backed-up {key.name} identity in {RECOVERY_NOTE}")
         if not key.exists():
             if ciphertexts:
                 raise ValueError("Ciphertext already exists. Recover the original identity before continuing.")
+            private_dir(key.parent)
             write_private(key, chezmoi("age-keygen"))
-        verify_identity(key, ciphertexts, scratch)
+        recipient = verify_identity(key, ciphertexts, scratch)
+        same_or_new(key.with_suffix(".txt.pub"), recipient)
+        if not item:
+            note = {"name": RECOVERY_NOTE, "type": 2, "secureNote": {"type": 0}}
+            encoded = base64.b64encode(json.dumps(note).encode()).decode()
+            item = json.loads(bw("create", "item", encoded))
         bw("create", "attachment", "--file", str(key), "--itemid", item["id"])
     bw("sync")
     item = json.loads(bw("get", "item", item["id"]))
     matches = [a for a in item.get("attachments") or [] if a["fileName"] == key.name]
     if len(matches) != 1:
-        raise ValueError(f"Expected exactly one {key.name} attachment in {name}")
+        raise ValueError(f"Expected exactly one {key.name} attachment in {RECOVERY_NOTE}")
     recovered = scratch / "recovery"
     bw("get", "attachment", matches[0]["id"], "--itemid", item["id"], "--output", str(recovered))
     recipient = verify_identity(recovered, ciphertexts, scratch)
     public = key.with_suffix(".txt.pub")
+    same_or_new(key, recovered.read_bytes())
     same_or_new(public, recipient)
-    write_private(key, recovered.read_bytes())
-    write_private(public, recipient)
-    return recovered
+    if install:
+        private_dir(key.parent)
+        write_private(key, recovered.read_bytes())
+        write_private(public, recipient)
+    return recovered, recipient
 
 
-def migrate_files(profile, key, scratch):
+def publish_ciphertext(candidate, source):
+    # Publish a complete file exclusively, including across filesystem boundaries.
+    with tempfile.NamedTemporaryFile(dir=source.parent) as output:
+        output.write(candidate.read_bytes())
+        output.flush()
+        try:
+            os.link(output.name, source)
+        except FileExistsError:
+            # A concurrent import may have published the same attachment. The
+            # caller verifies the winning ciphertext against the original.
+            pass
+
+
+def migrate_files(profile, active, key, recipient, scratch):
     legacy = unique_item(f"_chezmoi_{profile}")
     if not legacy:
         raise ValueError("The legacy profile note was not found")
-    local = HOME / ".config/local"
-    if local.is_symlink():
-        raise ValueError("Refusing to migrate through a symlinked local directory")
-    local.mkdir(mode=0o700, exist_ok=True)
-    private_dir(local / "profiles")
-    target = local / "profiles" / profile
-    private_dir(target)
-    managed = {os.fsdecode(p) for p in chezmoi("managed", "-0", "--path-style=absolute").split(b"\0") if p}
+
+    # Native add/cat operate on a disposable source, HOME and destination. The
+    # only files copied back into the real source are verified age ciphertexts.
+    dest = scratch / "home"
+    dest.mkdir()
+    source = scratch / "source"
+    profile_source = PROFILES_SOURCE / f"private_{profile}"
+    staged_source = source / profile_source.relative_to(ROOT / "home")
+    shutil.copytree(profile_source, staged_source, symlinks=True)
+    target = dest / ".config/local/profiles" / profile
+    target.mkdir(parents=True)
+    metadata = scratch / "metadata"
+    config = metadata / "migration.toml"
+    config.write_text('encryption = "age"\n[age]\nidentity = ' + json.dumps(str(key))
+                      + "\nrecipient = " + json.dumps(recipient.decode().strip())
+                      + "\n[data]\nprofile = " + json.dumps(profile) + "\n")
+    env = dict(os.environ, HOME=str(dest), XDG_CONFIG_HOME=str(dest / ".config"),
+               XDG_CACHE_HOME=str(dest / ".cache"), XDG_DATA_HOME=str(dest / ".local/share"),
+               XDG_STATE_HOME=str(dest / ".local/state"))
+
+    def native(*args):
+        return subprocess.check_output(["chezmoi", "--source", str(source), "--destination", str(dest),
+                                        "--config", str(config), "--cache", str(metadata / "cache"),
+                                        "--persistent-state", str(metadata / "state"), *args], env=env)
+
+    managed = {os.fsdecode(p) for p in native("managed", "-0", "--path-style=absolute").split(b"\0") if p}
     managed_spelling = {unicodedata.normalize("NFD", p).casefold(): p for p in managed}
+    local = HOME / ".config/local"
+    live_target = local / "profiles" / profile
+    if active and any(p.is_symlink() or (p.exists() and not p.is_dir())
+                      for p in (local, local / "profiles", live_target)):
+        raise ValueError("Refusing to migrate through an unexpected local directory")
+
     files = []
     names = set()
     for i, attachment in enumerate(legacy.get("attachments") or []):
@@ -135,44 +174,58 @@ def migrate_files(profile, key, scratch):
         staged = scratch / f"attachment-{i}"
         bw("get", "attachment", attachment["id"], "--itemid", legacy["id"], "--output", str(staged))
         data = staged.read_bytes()
-        same_or_new(local / name, data)
+        if active:
+            same_or_new(local / name, data)
+            same_or_new(live_target / name, data)
         path = target / name
         previous = managed_spelling.get(unicodedata.normalize("NFD", str(path)).casefold())
         if previous is not None and previous != str(path):
             raise ValueError(f"Filename spelling conflicts with an existing managed file: {name!r}")
-        same_or_new(path, data)
-        if str(path) in managed and chezmoi("cat", str(path)) != data:
-            raise ValueError(f"Existing chezmoi source differs for {name!r}")
-        files.append((staged, path))
-    config = recovery_config(key, scratch)
-    for staged, path in files:
-        write_private(path, staged.read_bytes())
-        if str(path) not in managed:
-            chezmoi("add", "--encrypt", "--", str(path))
-        source = Path(os.fsdecode(chezmoi("source-path", "--", str(path))).rstrip("\n"))
-        if not source.name.startswith("encrypted_") or source.suffix != ".age":
+        write_private(path, data)
+        if previous is None:
+            native("add", "--encrypt", "--", str(path))
+        candidate = Path(os.fsdecode(native("source-path", "--", str(path))).removesuffix("\n"))
+        if (candidate.parent != staged_source or candidate.is_symlink()
+                or not candidate.name.startswith("encrypted_") or candidate.suffix != ".age"):
             raise ValueError("Expected a native encrypted source")
-        plaintext = chezmoi("--config", str(config), "decrypt", str(source))
-        if plaintext != staged.read_bytes() or not filecmp.cmp(staged, path, shallow=False):
-            raise ValueError("Recovery verification failed")
-    print(f"Verified the recovered age key and {len(files)} encrypted profile files. Originals retained.")
+        if native("cat", "--", str(path)) != data or native("decrypt", "--", str(candidate)) != data:
+            raise ValueError(f"Encrypted source conflicts with the original attachment: {name!r}")
+        files.append((staged, path, candidate, previous is None))
+
+    for staged, path, candidate, is_new in files:
+        output = profile_source / candidate.name
+        if is_new:
+            publish_ciphertext(candidate, output)
+        if (output.is_symlink() or not output.is_file()
+                or native("decrypt", "--", str(output)) != staged.read_bytes()):
+            raise ValueError("Published ciphertext failed verification against its original attachment")
+    if active:
+        local.mkdir(mode=0o700, exist_ok=True)
+        private_dir(local / "profiles")
+        private_dir(live_target)
+        for staged, path, _, _ in files:
+            write_private(live_target / path.name, staged.read_bytes())
+    print(f"Verified the shared age key and {len(files)} encrypted {profile} profile files. Originals retained.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("restore", "migrate"))
-    action = parser.parse_args().action
+    parser.add_argument("--profile", choices=("home", "work"), help="Legacy profile to migrate (default: active Mac)")
+    args = parser.parse_args()
+    if args.action == "restore" and args.profile:
+        parser.error("--profile applies to legacy attachment migration only")
     os.umask(0o077)
-    profile = chezmoi("execute-template", "{{ .profile }}").decode()
-    if profile not in ("home", "work"):
+    active = chezmoi("execute-template", "{{ .profile }}").decode()
+    if active not in ("home", "work"):
         raise ValueError("Initialize chezmoi with the home or work profile first")
+    profile = args.profile or active
     config = json.loads(chezmoi("dump-config", "--format", "json"))
-    expected = HOME / ".config/chezmoi/keys" / f"{profile}.txt"
     age = config["age"]
-    if (config["encryption"] != "age" or age["identity"] != str(expected)
-            or age["recipientsFile"] != str(expected) + ".pub"
-            or any(age[k] for k in ("recipient", "recipients", "recipientsFiles", "symmetric", "passphrase", "args"))):
-        raise ValueError("Run chezmoi init with the new profile configuration before migrating")
+    if (config["encryption"] != "age" or age["identity"] != str(KEY)
+            or age["recipientsFile"] != str(KEY) + ".pub"
+            or any(age[k] for k in ("identities", "recipient", "recipients", "recipientsFiles", "symmetric", "passphrase", "args"))):
+        raise ValueError("Run chezmoi init to select the shared age identity before migrating or restoring")
     owned = False
     try:
         if not VAULT_ENV.get("BW_SESSION"):
@@ -194,11 +247,14 @@ def main():
         bw("sync")
         with tempfile.TemporaryDirectory(prefix="chezmoi-private-") as directory:
             scratch = Path(directory)
-            key = recover_key(profile, action == "migrate", scratch)
-            if action == "migrate":
-                migrate_files(profile, key, scratch)
+            metadata = scratch / "metadata"
+            metadata.mkdir()
+            local_profile = active == profile
+            key, recipient = recover_key(args.action == "migrate" and local_profile, local_profile, metadata)
+            if args.action == "migrate":
+                migrate_files(profile, local_profile, key, recipient, scratch)
             else:
-                print(f"Verified and restored the {profile} age identity.")
+                print("Verified and restored the shared age identity.")
     finally:
         if owned:
             bw("lock")

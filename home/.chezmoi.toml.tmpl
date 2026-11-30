@@ -1,5 +1,5 @@
 {{- $profile := promptChoiceOnce . "profile" "Profile" (list "home" "work") "home" -}}
-{{- $key := joinPath .chezmoi.homeDir ".config/chezmoi/keys" (printf "%s.txt" $profile) -}}
+{{- $key := joinPath .chezmoi.homeDir ".config/chezmoi/keys/home.txt" -}}
 encryption = "age"
 
 [age]

@@ -6,7 +6,7 @@ Home and work Macs share a Zsh, Ghostty, Atuin, Git and Starship configuration. 
 
 1. Install [Homebrew](https://brew.sh/) and run the installer’s printed `brew shellenv` command in your terminal. Install the two bootstrap tools with `brew install chezmoi bitwarden-cli`.
 2. Run `chezmoi init edgard/dotfiles` and choose **home** or **work**. Set `repo=$(chezmoi git -- rev-parse --show-toplevel)` in this terminal.
-3. Sign in with `bw login` if needed. On a replacement Mac, run `"$repo/tools/profile-vault" restore` to restore the selected profile’s age identity from Bitwarden. For an existing installation with legacy attachments, follow the migration below.
+3. Sign in with `bw login` if needed. On a replacement Mac, run `"$repo/tools/profile-vault" restore` to restore the shared age identity from Bitwarden. For an existing installation with legacy attachments, follow the migration below.
 4. Run `"$repo/tools/setup-mac"` to apply the files and preferences, install declared packages and optionally configure Atuin. The Atuin prompt offers to import Zsh history and keeps the original history file. Install your existing **Iosevka Custom** font in Font Book for the configured Ghostty appearance.
 
 ## Everyday use
@@ -34,16 +34,18 @@ chmod 600 "$file"
 chezmoi add --encrypt -- "$file"
 ```
 
-Use `chezmoi edit` on a managed file, or update its local contents and run `chezmoi add --encrypt` again. The repository records filenames and ciphertext. The selected profile’s private key lives outside the repository in `~/.config/chezmoi/keys/`, with a recovery copy in the corresponding Bitwarden note. Ordinary `chezmoi diff` hides decrypted contents. Check `chezmoi status` for drift.
+Use `chezmoi edit` on a managed file, or update its local contents and run `chezmoi add --encrypt` again. The repository records filenames and ciphertext. Both profiles use the original home identity at `~/.config/chezmoi/keys/home.txt` and its public recipient in `home.txt.pub`. The historical basename stays the same on the work Mac. Bitwarden holds one recovery attachment, `home.txt` in `_chezmoi_age_home`. Either Mac’s identity can decrypt both profiles. Chezmoi deploys only the active profile. Ordinary `chezmoi diff` hides decrypted contents. Check `chezmoi status` for drift.
 
 Zsh reads profile `*.zsh` files in name order, then machine-local `~/.config/local/*.zsh`. Git reads the profile’s `gitconfig` and then `~/.config/local/gitconfig`. A byte-identical legacy copy loads once. Reapply after editing a formerly identical private Git override so the generated includes reflect the change. Switching profiles does not erase previously deployed files.
 
 ## Migrate an existing Mac
 
-1. Update the source checkout to the refactor using Git or the release branch supplied for the rollout. Run `chezmoi init` directly to regenerate the configuration for the existing profile. The old `update` command can continue running its old package logic after it changes the source tree, so use chezmoi directly for this cutover.
-2. Run `repo=$(chezmoi git -- rev-parse --show-toplevel)`, then `"$repo/tools/profile-vault" migrate` in a private terminal. The helper uses the selected profile, backs up or recovers its age identity as an attachment in `_chezmoi_age_<profile>`, downloads that backup again, and checks every attachment from `_chezmoi_<profile>` against existing files before importing. A conflict names the file and stops the import. Reconcile conflicting versions privately before retrying. Original attachments and top-level files are retained.
+1. Update the source checkout to the refactor using Git or the release branch supplied for the rollout. Run `chezmoi init` directly to regenerate the configuration for the existing profile. This updates older work configurations that still point at `work.txt`. The old `update` command can continue running its old package logic after it changes the source tree, so use chezmoi directly for this cutover.
+2. Run `repo=$(chezmoi git -- rev-parse --show-toplevel)`, then `"$repo/tools/profile-vault" migrate` in a private terminal. The helper uses the active profile, recovers the shared identity from `_chezmoi_age_home`, and verifies it against existing ciphertext in both profiles. An initial migration can establish the recovery attachment. The helper compares files from `_chezmoi_<profile>` with existing local files and encrypted sources before importing. A conflict names the file and stops the import. Reconcile conflicting versions privately before retrying. Original attachments and top-level files are retained.
 3. Review `git -C "$repo" status`. Only encrypted files belong in the profile subtree. Commit the ciphertext for that profile once recovery verification succeeds. Run `chezmoi apply` and `update install`. Review the first `update cleanup` interactively on each Mac.
 4. Existing unmodified Zsh fragments are retired on apply. Locally edited fragments remain on disk. Put any customizations you still want in `~/.config/local/*.zsh`. The migration clears the three old disk-image verification overrides and preserves unrelated preferences.
+
+To import the work vault while using a home Mac, run `"$repo/tools/profile-vault" migrate --profile work`. The helper downloads the shared recovery identity and the `_chezmoi_work` attachments into a private temporary directory. It verifies each encrypted file against the original bytes and publishes the work ciphertext in the checkout. The real home profile, local overrides and existing recovery backup stay in place. Rerunning with identical attachments preserves the existing ciphertext. If older work ciphertext uses a different key, the helper stops so its original identity can be recovered before any conversion.
 
 ## Standalone backups
 
