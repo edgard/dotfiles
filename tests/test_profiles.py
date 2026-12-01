@@ -13,6 +13,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CHEZMOI = shutil.which("chezmoi")
+PROFILES = ("home", "work", "laptop")
 NOTE = {"id": "item", "name": "_chezmoi_age_home",
         "attachments": [{"id": "file", "fileName": "home.txt"}]}
 
@@ -57,24 +58,24 @@ class ProfileRecoveryTest(unittest.TestCase):
         self.backup = self.temp / "backup"
         self.env = {"PATH": f"{bindir}:/usr/bin:/bin", "TMPDIR": str(self.temp),
                     "BW_SESSION": "fixture", "TEST_ITEMS": str(self.items), "TEST_BACKUP": str(self.backup)}
-        self.initialize("home")
+        self.initialize("home", "--promptDefaults")
         self.backup.write_bytes(self.run_cli("chezmoi", "age-keygen").stdout)
         self.backup.chmod(0o600)
         recipient = self.run_cli("chezmoi", "age-keygen", "-y", self.backup).stdout.decode().strip()
         config = self.temp / "encrypt.json"
         config.write_text(json.dumps({"encryption": "age", "age": {"recipient": recipient}}))
         self.profiles = self.repo / "home/dot_config/private_local/private_profiles"
-        for profile in ("home", "work"):
+        for profile in PROFILES:
             ciphertext = self.run_cli("chezmoi", "--config", config, "encrypt", data=profile.encode()).stdout
             folder = self.profiles / f"private_{profile}"
             folder.mkdir(parents=True)
             (folder / "encrypted_private_gitconfig.age").write_bytes(ciphertext)
 
-    def initialize(self, profile):
+    def initialize(self, profile, *answers):
         self.home = self.temp / profile
         self.home.mkdir()
         self.env["HOME"] = str(self.home)
-        self.run_cli("chezmoi", "--source", self.repo, "init", "--promptChoice", f"Profile={profile}")
+        self.run_cli("chezmoi", "--source", self.repo, "init", *answers)
         self.key = self.home / ".config/chezmoi/keys/home.txt"
         self.public = self.key.with_suffix(".txt.pub")
 
@@ -84,10 +85,11 @@ class ProfileRecoveryTest(unittest.TestCase):
         return result
 
     def test_restore_and_apply_only_selected_profile(self):
-        for profile in ("home", "work"):
+        for profile in PROFILES:
             with self.subTest(profile=profile):
-                if profile == "work":
-                    self.initialize(profile)
+                if profile != "home":
+                    self.initialize(profile, "--promptString", f"Profile={profile}")
+                self.run_cli("chezmoi", "--no-tty", "--source", self.repo, "init")
                 for _ in range(2):
                     self.run_cli(self.helper)
                 self.assertEqual(self.key.read_bytes(), self.backup.read_bytes())
@@ -101,6 +103,11 @@ class ProfileRecoveryTest(unittest.TestCase):
                 file = profiles / profile / "gitconfig"
                 self.assertEqual(file.read_bytes(), profile.encode())
                 self.assertEqual(stat.S_IMODE(file.stat().st_mode), 0o600)
+
+    def test_new_profile_without_private_files(self):
+        self.initialize("studio", "--promptString", "Profile=studio")
+        self.run_cli("chezmoi", "--source", self.repo, "apply")
+        self.assertEqual(list((self.home / ".config/local/profiles").iterdir()), [])
 
     def test_missing_or_ambiguous_backup_is_rejected(self):
         for items in ([], [NOTE, NOTE], [dict(NOTE, attachments=[])],

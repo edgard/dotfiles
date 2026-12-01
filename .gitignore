@@ -6,6 +6,5 @@
 !/home/dot_config/private_local/private_profiles/
 !/home/dot_config/private_local/private_profiles/**/
 !/home/dot_config/private_local/private_profiles/**/encrypted_*.age
-!/home/dot_config/private_local/private_profiles/private_home/.chezmoiignore
-!/home/dot_config/private_local/private_profiles/private_work/.chezmoiignore
+!/home/dot_config/private_local/private_profiles/*/.chezmoiignore
 __pycache__/
