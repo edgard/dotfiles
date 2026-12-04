@@ -4,10 +4,11 @@ These Macs share a Zsh, Ghostty, Atuin, Git and Starship configuration. Chezmoi 
 
 ## Set up a Mac
 
-1. Install [Homebrew](https://brew.sh/) and run the installer’s printed `brew shellenv` command in your terminal. Install the two bootstrap tools with `brew install chezmoi bitwarden-cli`.
+1. Install [Homebrew](https://brew.sh/) and run the installer’s printed `brew shellenv` command in your terminal. Run `brew install chezmoi` and `brew install --cask 1password-cli`.
 2. Run `chezmoi init edgard/dotfiles` and enter a profile name, such as `work` or `laptop`. Press Enter for `home`. Chezmoi remembers the name on this Mac. Set `repo=$(chezmoi git -- rev-parse --show-toplevel)` in this terminal.
-3. Sign in to Bitwarden with `bw login` if needed. Run `"$repo/tools/restore-age-key"` in your terminal to recover the shared age key and verify it against the encrypted files.
-4. Run `"$repo/tools/setup-mac"` to apply the files and preferences, install declared packages and optionally configure Atuin. The Atuin prompt offers to import Zsh history and keeps the original history file. Install your existing **Iosevka Custom** font in Font Book for the configured Ghostty appearance.
+3. Give the CLI access to the 1Password account that holds the recovery file. For CLI-only setup on a new Mac, run `eval "$(op account add --signin)"` and follow the prompts. If you already use the 1Password desktop app, unlock it and enable **Settings → Developer → Integrate with 1Password CLI** to authorize the recovery command through the app.
+4. Run `"$repo/tools/restore-age-key"` in that terminal to recover the shared age key from 1Password and verify it against every profile’s encrypted files.
+5. Run `"$repo/tools/setup-mac"` to apply the files and preferences, install declared packages and optionally configure Atuin. The Atuin prompt offers to import Zsh history and keeps the original history file. Install your existing **Iosevka Custom** font in Font Book for the configured Ghostty appearance.
 
 ## Everyday use
 
@@ -37,7 +38,7 @@ chmod 600 "$file"
 chezmoi add --encrypt -- "$file"
 ```
 
-Use `chezmoi edit --apply` on a managed file, or update its local contents and run `chezmoi add --encrypt` again. The repository records filenames and ciphertext. All profiles use the shared age key at `~/.config/chezmoi/keys/home.txt` and the public recipient in `home.txt.pub`. The recovery attachment is `home.txt` in the Bitwarden item `_chezmoi_age_home`. Chezmoi deploys only the active profile. Ordinary `chezmoi diff` hides decrypted contents. Check `chezmoi status` for drift.
+Use `chezmoi edit --apply` on a managed file, or update its local contents and run `chezmoi add --encrypt` again. The repository records filenames and ciphertext. All profiles use the shared age key at `~/.config/chezmoi/keys/home.txt` and the public recipient in `home.txt.pub`. Store a copy of the existing key as the 1Password file attachment at `op://Private/_chezmoi_age_home/home.txt`. Chezmoi deploys only the active profile. Ordinary `chezmoi diff` hides decrypted contents. Check `chezmoi status` for drift.
 
 Zsh reads profile `*.zsh` files in name order, then machine-local `~/.config/local/*.zsh`. Git reads the profile’s `gitconfig` and then `~/.config/local/gitconfig`. Identical same-name files load once. Run `chezmoi apply` after changing either Git file so the include list reflects both copies.
 

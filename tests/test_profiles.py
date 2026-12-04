@@ -14,23 +14,17 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 CHEZMOI = shutil.which("chezmoi")
 PROFILES = ("home", "work", "laptop")
-NOTE = {"id": "item", "name": "_chezmoi_age_home",
-        "attachments": [{"id": "file", "fileName": "home.txt"}]}
 
 
-def fake_bw(args):
-    # The fixture lends an open session. Recovery may only read from it.
-    assert os.environ["BW_SESSION"] == "fixture"
-    if args == ["sync"]:
-        return
-    if args == ["list", "items", "--search", NOTE["name"]]:
-        print(Path(os.environ["TEST_ITEMS"]).read_text())
-    elif args[:6] == ["get", "attachment", "file", "--itemid", "item", "--output"]:
-        destination = Path(args[6])
-        assert stat.S_IMODE(destination.parent.stat().st_mode) == 0o700
-        shutil.copyfile(os.environ["TEST_BACKUP"], destination)
-    else:
-        raise AssertionError(f"Unexpected Bitwarden operation: {args[:2]}")
+def fake_op(args):
+    assert len(args) == 4 and args[:3] == ["read", "op://Private/_chezmoi_age_home/home.txt", "--out-file"]
+    destination = Path(args[3])
+    assert destination.name == "home.txt" and not destination.exists()
+    assert destination.parent.parent == Path.home() / ".config/chezmoi/keys"
+    assert stat.S_IMODE(destination.parent.stat().st_mode) == 0o700
+    if "TEST_OP_ERROR" in os.environ:
+        sys.exit(os.environ["TEST_OP_ERROR"])
+    shutil.copyfile(os.environ["TEST_BACKUP"], destination)
 
 
 @unittest.skipUnless(CHEZMOI and sys.platform == "darwin", "requires native chezmoi on macOS")
@@ -50,14 +44,12 @@ class ProfileRecoveryTest(unittest.TestCase):
         bindir = self.temp / "bin"
         bindir.mkdir()
         (bindir / "chezmoi").symlink_to(CHEZMOI)
-        bw = bindir / "bw"
-        bw.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(__file__)} --fake-bw "$@"\n')
-        bw.chmod(0o755)
-        self.items = self.temp / "items.json"
-        self.items.write_text(json.dumps([NOTE]))
+        op = bindir / "op"
+        op.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(__file__)} --fake-op "$@"\n')
+        op.chmod(0o755)
         self.backup = self.temp / "backup"
         self.env = {"PATH": f"{bindir}:/usr/bin:/bin", "TMPDIR": str(self.temp),
-                    "BW_SESSION": "fixture", "TEST_ITEMS": str(self.items), "TEST_BACKUP": str(self.backup)}
+                    "TEST_BACKUP": str(self.backup)}
         self.initialize("home", "--promptDefaults")
         self.backup.write_bytes(self.run_cli("chezmoi", "age-keygen").stdout)
         self.backup.chmod(0o600)
@@ -109,14 +101,18 @@ class ProfileRecoveryTest(unittest.TestCase):
         self.run_cli("chezmoi", "--source", self.repo, "apply")
         self.assertEqual(list((self.home / ".config/local/profiles").iterdir()), [])
 
-    def test_missing_or_ambiguous_backup_is_rejected(self):
-        for items in ([], [NOTE, NOTE], [dict(NOTE, attachments=[])],
-                      [dict(NOTE, attachments=NOTE["attachments"] * 2)]):
-            with self.subTest(items=items):
-                self.items.write_text(json.dumps(items))
-                self.run_cli(self.helper, success=False)
-                self.assertFalse(self.key.exists())
-                self.assertFalse(self.public.exists())
+    def test_failed_attachment_read_preserves_op_error_and_installs_nothing(self):
+        for error in ("not signed in", "attachment not found"):
+            with self.subTest(error=error):
+                self.env["TEST_OP_ERROR"] = error
+                result = self.run_cli(self.helper, success=False)
+                self.assertIn(error.encode(), result.stderr)
+                self.assertEqual(list(self.key.parent.iterdir()), [])
+
+    def test_wrong_age_key_is_rejected(self):
+        self.backup.write_bytes(self.run_cli("chezmoi", "age-keygen").stdout)
+        self.run_cli(self.helper, success=False)
+        self.assertEqual(list(self.key.parent.iterdir()), [])
 
     def test_checks_inactive_ciphertext_before_install(self):
         (self.profiles / "private_work/encrypted_private_gitconfig.age").write_bytes(b"corrupt")
@@ -144,7 +140,7 @@ class ProfileRecoveryTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["--fake-bw"]:
-        fake_bw(sys.argv[2:])
+    if sys.argv[1:2] == ["--fake-op"]:
+        fake_op(sys.argv[2:])
     else:
         unittest.main()
