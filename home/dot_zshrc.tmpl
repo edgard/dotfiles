@@ -114,6 +114,7 @@ if (( $+commands[starship] )); then
 fi
 
 alias ls='ls -F -G'
+(( $+commands[op] )) && alias ops='eval $(op signin)'
 (( $+commands[kubectl] )) && alias k='kubectl'
 (( $+commands[kubens] ))  && alias kns='kubens'
 (( $+commands[kubectx] )) && alias kctx='kubectx'
