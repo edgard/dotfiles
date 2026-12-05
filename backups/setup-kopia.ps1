@@ -31,6 +31,30 @@ function Read-BackupField([string]$Field) {
     return ($value -join "`n")
 }
 
+function Remove-PreviousDocumentsTask {
+    $oldTask = Get-ScheduledTask -TaskPath '\' -TaskName 'ResticBackup' -ErrorAction SilentlyContinue
+    if (-not $oldTask) { return }
+    $oldRuntime = Join-Path $env:ProgramData 'restic-backup'
+    $oldWorker = Join-Path $oldRuntime 'restic-backup.ps1'
+    $expectedArgs = "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$oldWorker`""
+    $actions = @($oldTask.Actions)
+    if ($actions.Count -ne 1 -or (Split-Path $actions[0].Execute -Leaf) -ne 'powershell.exe' -or
+        $actions[0].Arguments -ne $expectedArgs) {
+        Write-Warning 'An unrelated task named ResticBackup was left in place.'
+        return
+    }
+    if ($oldTask.State -eq 'Running') { Stop-ScheduledTask -InputObject $oldTask }
+    if (Test-Path -LiteralPath $oldRuntime) {
+        $item = Get-Item -LiteralPath $oldRuntime -Force
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            Write-Warning "Leaving redirected legacy directory at $oldRuntime."
+        } else {
+            Remove-Item -LiteralPath $oldRuntime -Recurse -Force
+        }
+    }
+    Unregister-ScheduledTask -InputObject $oldTask -Confirm:$false
+}
+
 function Install-Backup {
     $source = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Documents'
     if (-not (Test-Path -LiteralPath $source -PathType Container)) { throw "Missing Documents folder: $source" }
@@ -90,7 +114,9 @@ function Install-Backup {
             $oldDir = Join-Path $Runtime $previous
             if (Test-Path -LiteralPath $oldDir) { Remove-Item -LiteralPath $oldDir -Recurse -Force }
         }
-        Write-Host "Installed daily Kopia backup of $source at 03:00."
+        Start-ScheduledTask -TaskPath '\' -TaskName $TaskName
+        Remove-PreviousDocumentsTask
+        Write-Host "Started the first Kopia backup of $source and scheduled it daily at 03:00."
     } finally {
         foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
         if (-not $published) { Remove-Item -LiteralPath $stage -Recurse -Force }
