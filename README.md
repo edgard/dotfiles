@@ -44,7 +44,28 @@ Zsh reads profile `*.zsh` files in name order, then machine-local `~/.config/loc
 
 ## Standalone backups
 
-The manual [macOS](backups/setup-restic.sh) and [Windows](backups/setup-restic.ps1) installers support `install`, `uninstall`, `run` and `status`. They back up Documents through launchd or Task Scheduler. Kubernetes owns shared repository maintenance.
+Kopia backs up the installing user’s `Documents` directory to the homelab daily at 03:00 local time. Each machine uses its own `documents@hostname` identity in the shared repository at `backups.edgard.org:443`, bucket `backups`, prefix `workstations/`. The homelab initializes the repository, sets retention, runs maintenance and mirrors it to B2. Enrollment requires private network access and a signed-in 1Password CLI with access to the three fields in `op://Homelab/backup_workstations` (`access_key_id`, `secret_access_key`, `repository_password`).
+
+| Platform | Install and verify |
+| --- | --- |
+| macOS | Install `kopia` with Homebrew (included in the home profile). From the account that owns Documents, run `./backups/setup-kopia.sh install`. It requests sudo and installs a system launch daemon. Grant the installed `/Library/Application Support/kopia-documents/kopia` access to Documents under **System Settings → Privacy & Security → Full Disk Access** if macOS requires it. Run `./backups/setup-kopia.sh run`, then `./backups/setup-kopia.sh status` to see the last exit status and log. |
+| Windows | Install the CLI with `winget install -e --id Kopia.KopiaCLI` and install the 1Password CLI if needed. Open PowerShell as Administrator under the account whose Documents you want, then run `.\backups\setup-kopia.ps1 install`. Use `.\backups\setup-kopia.ps1 run` to trigger the SYSTEM task and `.\backups\setup-kopia.ps1 status` to check its last result and log. |
+
+Both `run` commands trigger the installed job asynchronously. Confirm a successful scheduled run while logged out, check each source’s file count and byte total, and restore one known file locally and from the B2 mirror. Rerun `install` after changing the local credentials, Documents location or CLI version. `uninstall` removes that machine’s Kopia job and local credentials. The [macOS](backups/setup-restic.sh) and [Windows](backups/setup-restic.ps1) Restic jobs continue on their original schedule during migration. Keep them until the local and B2 drills for that workstation have passed and the historical credentials have been verified independently.
+
+For recovery, start with a fresh Kopia configuration and an empty cache in a private directory. Supply `KOPIA_PASSWORD` from `backup_workstations/repository_password`. Set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` for the chosen endpoint. Local recovery uses the workstation S3 fields above, region `us-east-1` and prefix `workstations/`. B2 recovery uses `backup_b2/key_id`, `backup_b2/application_key`, `backup_b2/bucket` and its regional S3 endpoint. The homelab uses this same bucket-scoped key for replication. Kopia’s `--readonly` applies to the recovery connection.
+
+An interrupted or ongoing mirror can leave the current B2 view between two recovery points. Select a verified mirror receipt, stage the `workstations/` prefix from that point in time and check the staged files before opening the repository. Use `recovery/<uuid>/workstations/` when staging inside the same B2 bucket, or `workstations/` on a separate scratch endpoint with its own credentials. [Home Ops point-in-time recovery procedure](https://github.com/edgard/home-ops/blob/master/docs/wiki/operations/velero-recovery.md#select-a-verified-b2-generation)
+
+Pick the snapshot’s root object ID from the listing, then restore into an empty directory. Substitute the endpoint, bucket and full repository prefix, including its trailing slash.
+
+```text
+kopia --config-file="<recovery-config>" --no-persist-credentials repository connect s3 --readonly --cache-directory="<empty-private-cache>" --endpoint="<host:port>" --region="<region>" --bucket="<bucket>" --prefix="<repository-prefix>/"
+kopia --config-file="<recovery-config>" snapshot list --all
+kopia --config-file="<recovery-config>" snapshot restore "<root-object-id>/<file>" "<empty-target>/<file>"
+```
+
+Compare the recovered file with its recorded checksum. Clear the exported credentials and remove the private recovery configuration and cache when finished. [Kopia S3 connection options](https://kopia.io/docs/reference/command-line/common/repository-connect-s3/) · [Restoring a snapshot](https://kopia.io/docs/reference/command-line/common/snapshot-restore/)
 
 ## Tests
 
