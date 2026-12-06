@@ -14,13 +14,21 @@ enroll() {
         echo 'Run install from the account whose Documents should be backed up.' >&2
         return 1
     fi
-    local binary key secret password
+    local binary key secret password signin session_var
     binary=$(command -v kopia) || { echo 'Install kopia with Homebrew first.' >&2; return 1; }
+    command -v op >/dev/null || { echo 'Install the 1Password CLI first.' >&2; return 1; }
     [[ -d "$HOME/Documents" ]] || { echo 'Documents directory is missing.' >&2; return 1; }
-    sudo -v
+    export OP_BIOMETRIC_UNLOCK_ENABLED=false
+    if ! op whoami </dev/null >/dev/null 2>&1; then
+        signin=$(op signin) || { echo 'For first-time CLI setup, run op account add.' >&2; return 1; }
+        eval "$signin"
+    fi
     key=$(op read op://Homelab/backup_workstations/access_key_id)
     secret=$(op read op://Homelab/backup_workstations/secret_access_key)
     password=$(op read op://Homelab/backup_workstations/repository_password)
+    # Keep the CLI session out of the privileged installer's environment.
+    for session_var in "${!OP_SESSION@}"; do unset "$session_var"; done
+    sudo -v
     printf '%s\0' "$key" "$secret" "$password" | sudo /bin/bash "$0" _enroll "$binary" "$HOME/Documents"
 }
 

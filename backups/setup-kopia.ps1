@@ -25,10 +25,42 @@ function Protect-Directory([string]$Path) {
     Set-Acl -LiteralPath $Path -AclObject $acl
 }
 
-function Read-BackupField([string]$Field) {
-    $value = & op.exe read "op://Homelab/backup_workstations/$Field"
-    if ($LASTEXITCODE -ne 0 -or -not $value) { throw "Could not read $Field from 1Password." }
-    return ($value -join "`n")
+function Read-BackupCredentials {
+    $op = (Get-Command op.exe -CommandType Application).Source
+    # Windows PowerShell can turn native stderr into errors before we check the exit code.
+    $ErrorActionPreference = 'Continue'
+    $previousBiometric = $env:OP_BIOMETRIC_UNLOCK_ENABLED
+    $previousSessions = $null
+    $previousEncoding = $null
+    try {
+        $env:OP_BIOMETRIC_UNLOCK_ENABLED = 'false'
+        $null | & $op whoami --format json *> $null
+        if ($LASTEXITCODE -ne 0) {
+            $previousSessions = @(Get-ChildItem Env:OP_SESSION*)
+            $assignment = & $op signin
+            if ($LASTEXITCODE -ne 0) {
+                throw '1Password CLI sign-in failed. On first use, run op account add in this PowerShell window, then retry install.'
+            }
+            if ($assignment) { Invoke-Expression ($assignment -join "`n") -ErrorAction Stop }
+        }
+        # op writes UTF-8 even when Windows PowerShell uses a legacy console code page.
+        $previousEncoding = [Console]::OutputEncoding
+        [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+        foreach ($field in 'access_key_id', 'secret_access_key', 'repository_password') {
+            $value = & $op read "op://Homelab/backup_workstations/$field"
+            if ($LASTEXITCODE -ne 0 -or -not $value) { throw "Could not read $field from 1Password." }
+            $value -join "`n"
+        }
+    } finally {
+        if ($null -ne $previousEncoding) { [Console]::OutputEncoding = $previousEncoding }
+        $env:OP_BIOMETRIC_UNLOCK_ENABLED = $previousBiometric
+        if ($null -ne $previousSessions) {
+            Remove-Item Env:OP_SESSION*
+            foreach ($session in $previousSessions) {
+                Set-Item -LiteralPath "Env:$($session.Name)" -Value $session.Value
+            }
+        }
+    }
 }
 
 function Install-Backup {
@@ -36,9 +68,7 @@ function Install-Backup {
     if (-not (Test-Path -LiteralPath $source -PathType Container)) { throw "Missing Documents folder: $source" }
     $kopia = (Get-Command kopia.exe -CommandType Application).Source
     $hostName = $env:COMPUTERNAME.ToLowerInvariant()
-    $key = Read-BackupField 'access_key_id'
-    $secret = Read-BackupField 'secret_access_key'
-    $password = Read-BackupField 'repository_password'
+    $key, $secret, $password = Read-BackupCredentials
     New-Item -ItemType Directory -Force -Path $Runtime | Out-Null
     Protect-Directory $Runtime
     $stage = Join-Path $Runtime ([guid]::NewGuid().ToString())

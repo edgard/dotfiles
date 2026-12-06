@@ -44,7 +44,9 @@ Zsh reads profile `*.zsh` files in name order, then machine-local `~/.config/loc
 
 ## Standalone backups
 
-Kopia backs up the installing user’s `Documents` directory to the homelab daily at 03:00 local time. Each machine uses its own `documents@hostname` identity in the shared repository at `backups.edgard.org:443`, bucket `backups`, prefix `workstations/`. The homelab initializes the repository, sets retention, runs maintenance and mirrors it to B2. Enrollment requires private network access and a signed-in 1Password CLI with access to the three fields in `op://Homelab/backup_workstations` (`access_key_id`, `secret_access_key`, `repository_password`).
+Kopia backs up the installing user’s `Documents` directory to the homelab daily at 03:00 local time. Each machine uses its own `documents@hostname` identity in the shared repository at `backups.edgard.org:443`, bucket `backups`, prefix `workstations/`. The homelab initializes the repository, sets retention, runs maintenance and mirrors it to B2.
+
+Enrollment requires private network access and the 1Password CLI. On a new machine, run `op account add` once as the user who owns Documents, using the account with access to `op://Homelab/backup_workstations`. If the CLI tries to open the desktop app during account setup, set `OP_BIOMETRIC_UNLOCK_ENABLED` to `false` in that terminal and retry. On Windows, use the same elevated PowerShell window for account setup and installation. The installer reuses an active CLI session or prompts for sign-in, then reads `access_key_id`, `secret_access_key` and `repository_password`. Scheduled backups run independently of 1Password. [1Password CLI manual sign-in](https://www.1password.dev/cli/sign-in-manually)
 
 | Platform | Install and verify |
 | --- | --- |
