@@ -1,8 +1,3 @@
-# Ghostty's shell integration must initialize before the prompt and other hooks.
-if [[ -n $GHOSTTY_RESOURCES_DIR ]]; then
-    source "$GHOSTTY_RESOURCES_DIR/shell-integration/zsh/ghostty-integration"
-fi
-
 # Set up Homebrew and its completion definitions before running compinit.
 typeset -U path fpath
 [[ -x /usr/libexec/path_helper ]] && eval "$(/usr/libexec/path_helper -s)"

@@ -1,6 +1,6 @@
 # Mac dotfiles
 
-These Macs share a Zsh, Ghostty, Atuin, Git and Starship configuration. Chezmoi manages the files and desktop preferences. Homebrew Bundle manages the software in the selected profile’s `~/.Brewfile`.
+These Macs share a Zsh, Rex, Atuin, Git and Starship configuration. Chezmoi manages the files and desktop preferences. Homebrew Bundle manages the software in the selected profile’s `~/.Brewfile`.
 
 ## Set up a Mac
 
@@ -8,7 +8,7 @@ These Macs share a Zsh, Ghostty, Atuin, Git and Starship configuration. Chezmoi 
 2. Run `chezmoi init edgard/dotfiles` and enter a profile name, such as `work` or `laptop`. Press Enter for `home`. Chezmoi remembers the name on this Mac. Set `repo=$(chezmoi git -- rev-parse --show-toplevel)` in this terminal.
 3. Give the CLI access to the 1Password account that holds the recovery file. For CLI-only setup on a new Mac, run `eval "$(op account add --signin)"` and follow the prompts. If you already use the 1Password desktop app, unlock it and enable **Settings → Developer → Integrate with 1Password CLI** to authorize the recovery command through the app.
 4. Run `"$repo/tools/restore-age-key"` in that terminal to recover the shared age key from 1Password and verify it against every profile’s encrypted files.
-5. Run `"$repo/tools/setup-mac"` to apply the files and preferences, install declared packages and optionally configure Atuin. The Atuin prompt offers to import Zsh history and keeps the original history file. Install your existing **Iosevka Custom** font in Font Book for the configured Ghostty appearance.
+5. Run `"$repo/tools/setup-mac"` to apply the files and preferences, install declared packages and optionally configure Atuin. The Atuin prompt offers to import Zsh history and keeps the original history file. Install your existing **Iosevka Custom** font in Font Book before opening Rex.
 
 ## Everyday use
 
@@ -23,6 +23,8 @@ These Macs share a Zsh, Ghostty, Atuin, Git and Starship configuration. Chezmoi 
 Edit the single [Brewfile template](home/dot_Brewfile.tmpl) to change inventory. New profile names use the shared packages. The `home` and `work` profiles each add their own packages, including App Store apps on `home`. The resulting Brewfile works with native commands such as `brew bundle list --all --file="$HOME/.Brewfile"`.
 
 Cleanup uses Bundle’s ordinary uninstall behavior. Confirming it also reconciles Homebrew’s trust store, including the declared Keepresso trust. For optional categories where the manifest declares nothing, the command lists the software Homebrew can discover and leaves it installed. An installed backend makes a category discoverable. Adding its first declaration brings other items in that category into native cleanup.
+
+Chezmoi applies [Rex preferences](home/.chezmoiscripts/run_onchange_after_50-rex-preferences.sh.tmpl) when the script changes. Reopen Rex to pick up appearance changes.
 
 ## Private files
 

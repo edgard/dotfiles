@@ -8,6 +8,7 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "home/.chezmoiscripts"
 PREFERENCES = SCRIPTS / "run_onchange_after_40-macos-preferences.sh.tmpl"
+REX = SCRIPTS / "run_onchange_after_50-rex-preferences.sh.tmpl"
 STUB = """#!/bin/sh
 printf '%s %s\\n' "${0##*/}" "$*" >> "$HOME/calls"
 case "${0##*/} $1" in
@@ -77,7 +78,24 @@ class MacPreferencesTest(unittest.TestCase):
         self.assertEqual(retry.returncode, 0, retry.stderr)
         self.assertEqual(sum(" write " in c for c in self.calls.read_text().splitlines()), 58)
 
+    def test_rex_preferences_apply_without_restarting_the_desktop(self):
+        self.apply().check_returncode()
+        self.calls.write_text("")
+        shutil.copy(REX, self.source)
+        self.apply().check_returncode()
+        calls = self.calls.read_text().splitlines()
+        self.assertEqual(len(calls), 9)
+        self.assertIn("defaults write com.superlogical.rex Workspace.appIcon -string shell", calls)
+        self.assertIn("defaults write com.superlogical.rex Workspace.appIconVisibility -string dockOnly", calls)
+        self.assertIn("defaults write com.superlogical.rex Workspace.terminalFontName -string Iosevka Custom", calls)
+        self.assertIn("defaults write com.superlogical.rex Workspace.terminalFontPointSize -float 16", calls)
+        self.assertTrue(all(call.startswith("defaults write com.superlogical.rex ") for call in calls))
+
+        self.apply().check_returncode()
+        self.assertEqual(self.calls.read_text().splitlines(), calls)
+
     def test_non_macos_skips_preferences(self):
+        shutil.copy(REX, self.source)
         result = self.apply("linux")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls.read_text(), "")
