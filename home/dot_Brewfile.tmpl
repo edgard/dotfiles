@@ -1,21 +1,21 @@
 # Managed by chezmoi for the {{ .profile }} profile.
 
 # Shared taps ----------------------------------------------------------------
-tap "gyorgysh/keepresso"
 
 # Shared formulae ------------------------------------------------------------
 brew "actionlint"
 brew "atuin"
 brew "chezmoi"
 brew "colima"
+brew "cosign"
 brew "crane"
 brew "direnv"
 brew "docker"
 brew "fd"
 brew "fzf"
 brew "gh"
-brew "go"
 brew "go-task"
+brew "go"
 brew "helm"
 brew "jq"
 brew "k9s"
@@ -29,7 +29,7 @@ brew "opentofu"
 brew "pluto"
 brew "prettier"
 brew "ripgrep"
-brew "secretspec"
+brew "rust"
 brew "shellcheck"
 brew "starship"
 brew "tree"
@@ -45,7 +45,6 @@ brew "zoxide"
 cask "1password-cli"
 cask "appcleaner"
 cask "google-chrome"
-cask "gyorgysh/keepresso/keepresso", trusted: true
 cask "krita"
 cask "linearmouse"
 cask "rex-app"
@@ -78,6 +77,7 @@ mas "Pages", id: 361309726
 {{- else if eq .profile "work" }}
 # Work taps ------------------------------------------------------------------
 tap "hashicorp/tap"
+tap "gyorgysh/keepresso"
 
 # Work formulae --------------------------------------------------------------
 brew "gnupg"
@@ -87,4 +87,5 @@ brew "tea"
 
 # Work casks -----------------------------------------------------------------
 cask "claude"
+cask "gyorgysh/keepresso/keepresso", trusted: true
 {{- end }}
