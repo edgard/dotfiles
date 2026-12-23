@@ -1,0 +1,13 @@
+{
+  "style": "compact",
+  "mode": "normal",
+  "thinking": false,
+  "working": false,
+  "previewLines": 2,
+  "auto_compact": {
+    "read": true,
+    "write": true,
+    "edit": true,
+    "bash": true
+  }
+}
