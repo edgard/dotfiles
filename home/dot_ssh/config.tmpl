@@ -1,2 +1,19 @@
 Include ~/.colima/ssh_config
 Include ~/.config/local/profiles/{{ .profile }}/ssh_config.zsh
+{{- if eq .profile "home" }}
+Host hermes
+    HostName 127.0.0.1
+    Port 2222
+
+Host hermes-tailnet
+    HostName hermes
+
+Host hermes hermes-tailnet
+    User hermes
+    HostKeyAlias hermes-workstation
+    IdentityFile ~/.ssh/id_rsa
+    IdentitiesOnly yes
+    StrictHostKeyChecking yes
+    UpdateHostKeys no
+    ForwardAgent no
+{{- end }}
