@@ -9,6 +9,9 @@ settings.update({
     "defaultModel": "gpt-6.3-astra",
     "defaultThinkingLevel": "high",
     "quietStartup": "header",
+    "collapseChangelog": True,
+    "hideThinkingBlock": True,
+    "steeringMode": "all",
     "packages": [
         {"source": "npm:pi-compact-tools@0.18.1", "themes": []},
         "npm:@gowthamgts/pi-subscription-usage@1.0.0",
