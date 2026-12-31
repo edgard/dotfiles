@@ -12,6 +12,7 @@ settings.update({
     "packages": [
         {"source": "npm:pi-compact-tools@0.18.1", "themes": []},
         "npm:@gowthamgts/pi-subscription-usage@1.0.0",
+        "npm:pi-web-access@0.49.0",
     ],
 })
 json.dump(settings, sys.stdout, indent=2, ensure_ascii=False)
