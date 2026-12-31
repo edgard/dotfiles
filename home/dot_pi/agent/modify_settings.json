@@ -7,11 +7,12 @@ settings = json.loads(sys.stdin.read() or "{}")
 settings.update({
     "defaultProvider": "openai-codex",
     "defaultModel": "gpt-6.3-astra",
-    "defaultThinkingLevel": "medium",
+    "defaultThinkingLevel": "high",
     "quietStartup": "header",
     "packages": [
         {"source": "npm:pi-compact-tools@0.18.1", "themes": []},
         "npm:@gowthamgts/pi-subscription-usage@1.0.0",
+        "npm:pi-agent-browser-native@0.9.98",
         "npm:pi-web-access@0.49.0",
     ],
 })
