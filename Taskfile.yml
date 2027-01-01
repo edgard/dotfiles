@@ -1,0 +1,26 @@
+---
+version: '3'
+tasks:
+  default:
+    cmds: [task --list]
+
+  setup:
+    desc: Install the macOS test tools
+    cmds:
+      - brew install age chezmoi
+  test:
+    desc: Run the macOS suite with synthetic profiles and reject skips
+    cmds:
+      - |
+        python3 -B - <<'PY'
+        import unittest
+
+        suite = unittest.defaultTestLoader.discover("tests")
+        result = unittest.TextTestRunner(verbosity=2).run(suite)
+        if not result.testsRun or result.skipped or not result.wasSuccessful():
+            raise SystemExit(1)
+        PY
+  check:
+    desc: Run the local PR checks
+    cmds:
+      - task: test
