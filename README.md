@@ -4,7 +4,7 @@ These Macs share a Zsh, Rex, Atuin, Git and Starship configuration. Chezmoi mana
 
 ## Set up a Mac
 
-1. Install [Homebrew](https://brew.sh/) and run the installer’s printed `brew shellenv` command in your terminal. Run `brew install chezmoi` and `brew install --cask 1password-cli`.
+1. Install [Homebrew](https://brew.sh/) and run the installer’s printed `brew shellenv` command in your terminal. Run `brew install age chezmoi` and `brew install --cask 1password-cli`.
 2. Run `chezmoi init edgard/dotfiles` and enter a profile name, such as `work` or `laptop`. Press Enter for `home`. Chezmoi remembers the name on this Mac. Set `repo=$(chezmoi git -- rev-parse --show-toplevel)` in this terminal.
 3. Give the CLI access to the 1Password account that holds the recovery file. For CLI-only setup on a new Mac, run `eval "$(op account add --signin)"` and follow the prompts. If you already use the 1Password desktop app, unlock it and enable **Settings → Developer → Integrate with 1Password CLI** to authorize the recovery command through the app.
 4. Run `"$repo/tools/restore-age-key"` in that terminal to recover the shared age key from 1Password and verify it against every profile’s encrypted files.
@@ -73,4 +73,4 @@ Compare the recovered file with its recorded checksum. Clear the exported creden
 
 ## Tests
 
-On macOS, run `python3 -m unittest discover -s tests`. The fixtures use disposable home directories and stub destructive operations.
+The pull request workflow runs the test suite on macOS with `age` and `chezmoi` installed. Run `python3 -m unittest discover -s tests` locally. The fixtures use disposable home directories and stub destructive operations.
