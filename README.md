@@ -73,4 +73,4 @@ Compare the recovered file with its recorded checksum. Clear the exported creden
 
 ## Tests
 
-The pull request workflow runs the test suite on macOS with `age` and `chezmoi` installed. Run `python3 -m unittest discover -s tests` locally. The fixtures use disposable home directories and stub destructive operations.
+The pull request workflow reviews dependency changes for known vulnerabilities and runs the test suite on macOS with `age` and `chezmoi` installed. Run `python3 -m unittest discover -s tests` locally. The fixtures use disposable home directories and stub destructive operations.

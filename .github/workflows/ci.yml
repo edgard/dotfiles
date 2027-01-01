@@ -37,12 +37,23 @@ jobs:
               raise SystemExit(1)
           PY
 
+  dependency-review:
+    name: Dependency Review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-scopes: runtime, development, unknown
+          retry-on-snapshot-warnings: true
+
   quality-gate:
     name: Quality Gate
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs:
       - tests
+      - dependency-review
     if: ${{ always() }}
     steps:
       - name: Check Job Results
