@@ -44,6 +44,7 @@ class ProfileRecoveryTest(unittest.TestCase):
         bindir = self.temp / "bin"
         bindir.mkdir()
         (bindir / "chezmoi").symlink_to(CHEZMOI)
+        (bindir / "age-keygen").symlink_to(shutil.which("age-keygen"))
         op = bindir / "op"
         op.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(__file__)} --fake-op "$@"\n')
         op.chmod(0o755)
@@ -53,7 +54,7 @@ class ProfileRecoveryTest(unittest.TestCase):
         self.initialize("home", "--promptDefaults")
         self.backup.write_bytes(self.run_cli("chezmoi", "age-keygen").stdout)
         self.backup.chmod(0o600)
-        recipient = self.run_cli("chezmoi", "age-keygen", "-y", self.backup).stdout.decode().strip()
+        recipient = self.run_cli("age-keygen", "-y", self.backup).stdout.decode().strip()
         config = self.temp / "encrypt.json"
         config.write_text(json.dumps({"encryption": "age", "age": {"recipient": recipient}}))
         self.profiles = self.repo / "home/dot_config/private_local/private_profiles"
@@ -85,7 +86,7 @@ class ProfileRecoveryTest(unittest.TestCase):
                 for _ in range(2):
                     self.run_cli(self.helper)
                 self.assertEqual(self.key.read_bytes(), self.backup.read_bytes())
-                self.assertEqual(self.public.read_bytes(), self.run_cli("chezmoi", "age-keygen", "-y", self.key).stdout)
+                self.assertEqual(self.public.read_bytes(), self.run_cli("age-keygen", "-y", self.key).stdout)
                 self.assertEqual(stat.S_IMODE(self.key.parent.stat().st_mode), 0o700)
                 for f in (self.key, self.public):
                     self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o600)

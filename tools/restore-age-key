@@ -39,7 +39,7 @@ def restore():
         public = stage / (KEY.name + ".pub")
         subprocess.run(["op", "read", ATTACHMENT, "--out-file", identity], check=True)
         identity.chmod(0o600)
-        public.write_bytes(subprocess.check_output(["chezmoi", "age-keygen", "-y", identity],
+        public.write_bytes(subprocess.check_output(["age-keygen", "-y", identity],
                                                    stderr=subprocess.PIPE))
 
         verify_config = stage / "verify.json"
