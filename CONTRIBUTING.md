@@ -29,7 +29,9 @@ backup job or recovering a real age key.
 ## Developer commands
 
 Install [Task](https://taskfile.dev/installation/) (`brew install go-task` on macOS).
-On macOS, run `task setup` to install age and chezmoi and `task check` to run the suite. No profile is applied.
+On macOS, run `task setup` to install age and chezmoi. Run `task check`
+for both script syntax checks (`task lint`) and synthetic profile tests
+(`task test`). No profile is applied.
 Use `task --list` for the available commands.
 
 ## Check your change

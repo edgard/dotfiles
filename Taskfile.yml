@@ -8,6 +8,19 @@ tasks:
     desc: Install the macOS test tools
     cmds:
       - brew install age chezmoi
+  lint:
+    desc: Check standalone Bash and Python scripts without running them
+    cmds:
+      - bash -n tools/setup-mac
+      - bash -n backups/setup-kopia.sh
+      - bash -n home/dot_local/bin/executable_update
+      - |
+        python3 -B - <<'PY'
+        from pathlib import Path
+
+        for path in [Path("tools/restore-age-key"), Path("home/dot_pi/agent/modify_settings.json"), *Path("tests").glob("*.py")]:
+            compile(path.read_bytes(), str(path), "exec")
+        PY
   test:
     desc: Run the macOS suite with synthetic profiles and reject skips
     cmds:
@@ -23,4 +36,5 @@ tasks:
   check:
     desc: Run the local PR checks
     cmds:
+      - task: lint
       - task: test
