@@ -79,4 +79,6 @@ The tests render the settings without installing extensions or using a real prof
 
 ## Tests
 
+See the [contribution guide](CONTRIBUTING.md) for pull requests and the [security policy](SECURITY.md) for private reports.
+
 The pull request workflow reviews dependency changes for known vulnerabilities and runs the test suite on macOS with `age` and `chezmoi` installed. Run `python3 -m unittest discover -s tests` locally. The fixtures use disposable home directories and stub destructive operations.
