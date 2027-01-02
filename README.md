@@ -79,6 +79,18 @@ The tests render the settings without installing extensions or using a real prof
 
 ## Tests
 
-See the [contribution guide](CONTRIBUTING.md) for pull requests and the [security policy](SECURITY.md) for private reports.
+Follow the [shared contribution guide](https://github.com/edgard/.github/blob/master/CONTRIBUTING.md) and [security policy](https://github.com/edgard/.github/blob/master/SECURITY.md).
+[Report a vulnerability privately](https://github.com/edgard/dotfiles/security/advisories/new).
+Use a disposable home directory and sample files. Omit private paths,
+encrypted profiles, decrypted contents, age keys, backup credentials and
+1Password data.
 
-The pull request workflow reviews dependency changes for known vulnerabilities and runs the test suite on macOS with `age` and `chezmoi` installed. Run `python3 -m unittest discover -s tests` locally. The fixtures use disposable home directories and stub destructive operations.
+Name the affected profiles and platforms. Describe changes to installed software,
+existing files, scheduled jobs and backup behavior. For Windows backup changes,
+list the PowerShell checks you ran and any unverified behavior.
+
+On macOS, install Task and run `task setup` to install age and chezmoi. With
+Python 3 available, run `task check` for script syntax and synthetic tests.
+CI requires every test to run. The suite never applies your profile or enrolls a backup job.
+
+For focused tests use `python3 -B -m unittest discover -s tests`. The fixtures use disposable home directories and stub destructive operations.
