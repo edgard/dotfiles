@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: edgard/.github/.github/actions/setup-task@2e45c6a7bc204a554c4d97e8f001e731d2cf70b1 # master
+      - uses: edgard/.github/.github/actions/setup-task@46ac762c4573396261b8498d65cdb455db8115de # master
       - run: task setup
       - run: task check
 
@@ -52,7 +52,7 @@ jobs:
           }
 
   shared:
-    uses: edgard/.github/.github/workflows/pr-checks.yml@2e45c6a7bc204a554c4d97e8f001e731d2cf70b1 # master
+    uses: edgard/.github/.github/workflows/pr-checks.yml@46ac762c4573396261b8498d65cdb455db8115de # master
 
   quality-gate:
     name: Quality Gate
@@ -64,6 +64,6 @@ jobs:
       - shared
     if: ${{ always() }}
     steps:
-      - uses: edgard/.github/.github/actions/quality-gate@2e45c6a7bc204a554c4d97e8f001e731d2cf70b1 # master
+      - uses: edgard/.github/.github/actions/quality-gate@46ac762c4573396261b8498d65cdb455db8115de # master
         with:
           results: ${{ toJSON(needs) }}
