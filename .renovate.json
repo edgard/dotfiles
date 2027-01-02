@@ -18,8 +18,7 @@
     "updateNotScheduled": true
   },
   "enabledManagers": [
-    "github-actions",
-    "custom.regex"
+    "github-actions"
   ],
   "packageRules": [
     {
@@ -59,18 +58,6 @@
         "at any time"
       ],
       "updateNotScheduled": true
-    }
-  ],
-  "customManagers": [
-    {
-      "customType": "regex",
-      "managerFilePatterns": [
-        "home/dot_pi/agent/modify_settings.json"
-      ],
-      "matchStrings": [
-        "\"npm:(?<depName>(?:@[\\w.-]+/)?[\\w.-]+)@(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
-      ],
-      "datasourceTemplate": "npm"
     }
   ]
 }

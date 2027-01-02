@@ -19,7 +19,7 @@ tasks:
         python3 -B - <<'PY'
         from pathlib import Path
 
-        for path in [Path("tools/restore-age-key"), Path("home/dot_pi/agent/modify_settings.json"), *Path("tests").glob("*.py")]:
+        for path in [Path("tools/restore-age-key"), *Path("tests").glob("*.py")]:
             compile(path.read_bytes(), str(path), "exec")
         PY
   test:

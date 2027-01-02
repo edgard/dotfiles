@@ -71,12 +71,6 @@ kopia --config-file="<recovery-config>" snapshot restore "<root-object-id>/<file
 
 Compare the recovered file with its recorded checksum. Clear the exported credentials and remove the private recovery configuration and cache when finished. [Kopia S3 connection options](https://kopia.io/docs/reference/command-line/common/repository-connect-s3/) · [Restoring a snapshot](https://kopia.io/docs/reference/command-line/common/snapshot-restore/)
 
-## Pi extensions
-
-Keep npm sources in the [Pi settings script](home/dot_pi/agent/modify_settings.json)
-pinned to exact versions. Renovate proposes upgrades for manual review.
-The tests render the settings without installing extensions or using a real profile.
-
 ## Tests
 
 Follow the [shared contribution guide](https://github.com/edgard/.github/blob/master/CONTRIBUTING.md) and [security policy](https://github.com/edgard/.github/blob/master/SECURITY.md).
