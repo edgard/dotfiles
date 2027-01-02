@@ -89,4 +89,9 @@ syntax and synthetic tests. Windows CI parses the Kopia installer with Windows
 PowerShell without invoking it. Edit dependency updates in [the repository policy](.renovate.json).
 CI requires every test to run. The suite never applies your profile or enrolls a backup job.
 
+GitHub runs CodeQL for GitHub Actions and Python. When adding a language or
+removing its last source file, check the analyses on the pull request and
+on `master` after merging. Keep the [required languages in home-ops](https://github.com/edgard/home-ops/blob/master/terraform/github/policies.tf)
+in sync with the sources.
+
 For focused tests use `python3 -B -m unittest discover -s tests`. The fixtures use disposable home directories and stub destructive operations.
