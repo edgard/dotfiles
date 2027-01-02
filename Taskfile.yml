@@ -7,10 +7,11 @@ tasks:
   setup:
     desc: Install the macOS test tools
     cmds:
-      - brew install age chezmoi
+      - brew install age chezmoi shellcheck
   lint:
     desc: Check standalone Bash and Python scripts without running them
     cmds:
+      - shellcheck tools/setup-mac backups/setup-kopia.sh home/dot_local/bin/executable_update
       - bash -n tools/setup-mac
       - bash -n backups/setup-kopia.sh
       - bash -n home/dot_local/bin/executable_update

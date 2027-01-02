@@ -25,12 +25,34 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: edgard/.github/.github/actions/setup-task@df30346a9a707ff244b52a5b4708cc7f12bc98b1 # master
+      - uses: edgard/.github/.github/actions/setup-task@2e45c6a7bc204a554c4d97e8f001e731d2cf70b1 # master
       - run: task setup
       - run: task check
 
+  windows:
+    name: Windows PowerShell syntax
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Parse the Kopia installer without running it
+        shell: powershell
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          $installer = (Resolve-Path 'backups/setup-kopia.ps1').Path
+          $null = [System.Management.Automation.Language.Parser]::ParseFile(
+            $installer, [ref]$tokens, [ref]$parseErrors
+          )
+          if ($parseErrors.Count) {
+            $parseErrors | Write-Output
+            throw 'Invalid Windows installer syntax.'
+          }
+
   shared:
-    uses: edgard/.github/.github/workflows/pr-checks.yml@df30346a9a707ff244b52a5b4708cc7f12bc98b1 # master
+    uses: edgard/.github/.github/workflows/pr-checks.yml@2e45c6a7bc204a554c4d97e8f001e731d2cf70b1 # master
 
   quality-gate:
     name: Quality Gate
@@ -38,9 +60,10 @@ jobs:
     timeout-minutes: 5
     needs:
       - tests
+      - windows
       - shared
     if: ${{ always() }}
     steps:
-      - uses: edgard/.github/.github/actions/quality-gate@df30346a9a707ff244b52a5b4708cc7f12bc98b1 # master
+      - uses: edgard/.github/.github/actions/quality-gate@2e45c6a7bc204a554c4d97e8f001e731d2cf70b1 # master
         with:
           results: ${{ toJSON(needs) }}
