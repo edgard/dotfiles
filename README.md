@@ -89,8 +89,10 @@ Name the affected profiles and platforms. Describe changes to installed software
 existing files, scheduled jobs and backup behavior. For Windows backup changes,
 list the PowerShell checks you ran and any unverified behavior.
 
-On macOS, install Task and run `task setup` to install age and chezmoi. With
-Python 3 available, run `task check` for script syntax and synthetic tests.
+On macOS, install Task and run `task setup` to install age, chezmoi and
+ShellCheck. With Python 3 available, run `task check` for shell lint, script
+syntax and synthetic tests. Windows CI parses the Kopia installer with Windows
+PowerShell without invoking it. Edit dependency updates in [the repository policy](.renovate.json).
 CI requires every test to run. The suite never applies your profile or enrolls a backup job.
 
 For focused tests use `python3 -B -m unittest discover -s tests`. The fixtures use disposable home directories and stub destructive operations.
